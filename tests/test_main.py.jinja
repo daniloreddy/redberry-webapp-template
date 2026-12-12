@@ -68,6 +68,25 @@ def test_login_and_dashboard(client: TestClient) -> None:
     assert "Richieste ok" in fragment.text
 
 
+def test_config_page_shows_metrics_retention(client: TestClient) -> None:
+    _login(client)
+    assert 'name="METRICS_RETENTION_DAYS"' in client.get("/ui/config").text
+
+
+{% if has_api -%}
+def test_dashboard_warns_while_api_tokens_unset(client: TestClient) -> None:
+    _login(client)
+    assert "wk-banner warn" in client.get("/ui/fragment/live").text
+    web.config.update_many({"API_TOKENS": "abc123"})
+    assert "wk-banner" not in client.get("/ui/fragment/live").text
+
+
+def test_config_page_shows_api_tokens(client: TestClient) -> None:
+    _login(client)
+    assert 'name="API_TOKENS"' in client.get("/ui/config").text
+
+
+{% endif -%}
 def test_live_fragment_requires_login(client: TestClient) -> None:
     assert client.get("/ui/fragment/live", follow_redirects=False).status_code == 302
 

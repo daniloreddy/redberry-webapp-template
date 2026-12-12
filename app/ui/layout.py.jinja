@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from markupsafe import Markup
-from redberry_webkit.web import ConfigField, FieldType, NavItem, icon
+from redberry_webkit.web import ConfigField, FieldType, NavItem, {% if has_api %}api_tokens_field, {% endif %}icon, metrics_retention_field
 
 APP_NAME = "{{ app_name }}"
 
@@ -26,4 +26,8 @@ CONFIG_FIELDS: list[ConfigField] = [
         "Rate limit (slowapi, es. 20/minute)",
         help="Applicato ad ogni richiesta, hot-reload senza restart",
     ),
+{%- if has_api %}
+    api_tokens_field("/api/v1/*"),
+{%- endif %}
+    metrics_retention_field(),
 ]

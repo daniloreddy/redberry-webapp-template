@@ -206,9 +206,9 @@ Copier-"owned" file):
   `python scripts/align_to_template.py <project-path> --app-name "Project
   name" [--report out.md]`.
 
-The Claude Code skill that drives an alignment (`align-to-template`) is not in
-this repo: it lives in `~/.claude/skills/align-to-template/SKILL.md`, so it is
-available from any project.
+The Claude Code skill that drives an alignment (`align-to-template`) is versioned
+in this repo at `.claude/skills/align-to-template/SKILL.md` (excluded from the
+render by `_exclude`), so it can't get lost; read it before every alignment.
 
 ## Releases — tag every change
 

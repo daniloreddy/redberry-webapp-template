@@ -11,6 +11,8 @@
 .card-value.positive { color: var(--positive); }
 .card-value.negative { color: var(--negative); }
 .card-value.info { color: var(--info); }
+.card-value.warning { color: var(--warning); }
+.muted { color: var(--muted); }
 
 .rb-table { width: 100%; border-collapse: collapse; background: var(--surface); }
 .rb-table th, .rb-table td { padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }

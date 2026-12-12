@@ -34,7 +34,7 @@ def _row(r: RequestRow) -> Markup:
 
 
 async def _live_fragment() -> Markup:
-    """Metric cards + request table + the auto-refresh status label (the content of `#live`)."""
+    """{% if has_api %}Open-API banner + metric{% else %}Metric{% endif %} cards + request table + the auto-refresh status label (the content of `#live`)."""
     stats = await web.metrics.get_stats()
     errors = stats["error_requests"]
     cards = Markup("").join(
@@ -52,12 +52,15 @@ async def _live_fragment() -> Markup:
     else:
         label = "auto-refresh disabilitato"
     return Markup(
+{%- if has_api %}
+        "{}"
+{%- endif %}
         '<div class="cards">{}</div>'
         '<div class="wk-table-wrap"><table class="rb-table"><thead><tr>'
         "<th>TimeStamp</th><th>IP</th><th>Errore</th><th>Durata (s)</th><th>Stato</th><th>User Agent</th>"
         "</tr></thead><tbody>{}</tbody></table></div>"
         '<label class="refresh-lbl">{}</label>'
-    ).format(cards, rows, label)
+    ).format({% if has_api %}web.open_api_banner("/api/v1/*"), {% endif %}cards, rows, label)
 
 
 @router.get("/", response_class=HTMLResponse)
