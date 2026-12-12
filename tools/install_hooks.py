@@ -1,8 +1,10 @@
 """Install the git hooks that enforce the checks in redberry-webapp-template and redberry-webkit.
 
-    python tools/install_hooks.py
+    venv/Scripts/python.exe tools/install_hooks.py
 
-Template: pre-commit runs `tools/check_template.py --fast`, pre-push the full check.
+Template: pre-commit runs `tools/check_template.py --fast`, pre-push the full check, both with the template venv's
+python (a bare `python` in a hook resolves to whatever is on PATH, e.g. the Windows Store alias). The venv must exist;
+tools/requirements.txt (copier) is installed into it here, so a rebuilt venv only needs this script rerun.
 Webkit: pre-push runs ruff, mypy, pytest. Releasing the webkit never depends on the template: the template pin may lag
 (tools/check_template.py and tools/check_versions.py only warn).
 Hooks live in .git/hooks (not versioned): rerun after a fresh clone.
@@ -11,6 +13,7 @@ Hooks live in .git/hooks (not versioned): rerun after a fresh clone.
 from __future__ import annotations
 
 import stat
+import subprocess
 import sys
 from pathlib import Path
 
@@ -44,11 +47,27 @@ def remove_old(repo: Path) -> None:
             print(f"removed old {repo.name}/{name}")
 
 
+def install_tools(venv_python: Path) -> bool:
+    if not venv_python.is_file():
+        print(f"fail template venv missing: {venv_python} (create it, install requirements.dev.txt, rerun)")
+        return False
+    requirements = TEMPLATE / "tools" / "requirements.txt"
+    result = subprocess.run([str(venv_python), "-m", "pip", "install", "-q", "-r", str(requirements)], check=False)
+    if result.returncode != 0:
+        print(f"fail pip install -r {requirements.name} into the template venv")
+        return False
+    print("ok   template venv has tools/requirements.txt")
+    return True
+
+
 def main() -> int:
-    check = (TEMPLATE / "tools" / "check_template.py").as_posix()
-    ok = write(TEMPLATE, "pre-commit", f'exec python "{check}" --fast')
-    ok &= write(TEMPLATE, "pre-push", f'exec python "{check}"')
     py = "venv/Scripts/python.exe" if sys.platform == "win32" else ".venv/bin/python"
+    venv_python = TEMPLATE / py
+    if not install_tools(venv_python):
+        return 1
+    check = (TEMPLATE / "tools" / "check_template.py").as_posix()
+    ok = write(TEMPLATE, "pre-commit", f'exec "{venv_python.as_posix()}" "{check}" --fast')
+    ok &= write(TEMPLATE, "pre-push", f'exec "{venv_python.as_posix()}" "{check}"')
     checks = (
         f"{py} -m ruff check . && {py} -m ruff format --check . && {py} -m mypy redberry_webkit && {py} -m pytest -q"
     )

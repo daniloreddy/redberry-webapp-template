@@ -220,4 +220,5 @@ silently generated from the old tag. Check with `git tag --sort=-v:refname | hea
 projects (everything not matched by `_exclude` in `copier.yml`, plus `copier.yml` itself) changed since the latest
 `vX.Y.Z` tag and `HEAD` is not tagged, the push is refused with the exact command to run
 (`git tag vX.Y.Z+1 && git push origin main vX.Y.Z+1`). Changes to excluded files only (`tools/`, `.claude/`,
-`TEMPLATE-NOTES.md`, ...) push without a tag. Hooks are not versioned: `python tools/install_hooks.py` after a clone.
+`TEMPLATE-NOTES.md`, ...) push without a tag. Hooks are not versioned: `venv/Scripts/python.exe tools/install_hooks.py` after a clone or a venv
+rebuild (installs `tools/requirements.txt`, i.e. copier, into the venv and writes hooks that call the venv's python).

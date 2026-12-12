@@ -1,0 +1,3 @@
+# Template maintenance tools (tools/ is excluded from generated projects). Installed into the template venv by
+# tools/install_hooks.py: the git hooks run tools/check_template.py, which scaffolds with copier.
+copier>=9.0
