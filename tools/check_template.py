@@ -7,8 +7,9 @@ Checks: the scaffold generates; .gitattributes / CRLF .bat / LF .sh / CI / AGENT
 pointer / README sections; every documented
 `copier copy|update` carries --trust; the scaffold's ruff and pytest pass; full mode (pre-push) also fails when a
 file that reaches generated projects changed since the latest vX.Y.Z tag and HEAD is not tagged (copier generates
-from the latest tag, so an untagged change would silently never reach new projects or `copier update`). A template pin older than the local
-webkit version is only a warning: the webkit is released on its own, the template catches up when it wants.
+from the latest tag, so an untagged change would silently never reach new projects or `copier update`). A template
+pin older than the local webkit version is only a warning: the webkit is released on its own, the template catches
+up when it wants.
 """
 
 from __future__ import annotations

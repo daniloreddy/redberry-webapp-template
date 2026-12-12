@@ -2,8 +2,8 @@
 
     python tools/check_versions.py [projects_root]
 
-Reads each sibling project's `.copier-answers.yml` (`_commit`) and `requirements.txt` (webkit pin) and compares them with
-the latest template tag and the webkit's `pyproject.toml` version. Exit 1 if any project is behind. Read-only.
+Reads each sibling project's `.copier-answers.yml` (`_commit`) and `requirements.txt` (webkit pin) and compares them
+with the latest template tag and the webkit's `pyproject.toml` version. Exit 1 if any project is behind. Read-only.
 """
 
 from __future__ import annotations
