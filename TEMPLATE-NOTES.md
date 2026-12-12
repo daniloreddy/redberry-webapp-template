@@ -197,14 +197,14 @@ Copier-"owned" file):
   `python tools/check_drift.py [projects_root] [path...]`.
 - **`scripts/align_to_template.py`** — generates a fresh skeleton from
   Copier and recursively compares every file against an existing target
-  project, producing a 5-section report (owned files that diverge and must
-  be fully replaced, common non-owned files with expected divergence, files
-  only in the project, files only in the skeleton, identical-file count).
-  `TEMPLATE_OWNED_FILES` in the script is the list of files that must stay
-  byte-identical after an alignment — any divergence there is a bug in the
-  alignment, not a legitimate customization. Usage:
-  `python scripts/align_to_template.py <project-path> --app-name "Project
-  name" [--report out.md]`.
+  project, producing a 5-section report (owned files that diverge, to review
+  line by line and never replace wholesale; common non-owned files with
+  expected divergence; files only in the project; files only in the skeleton;
+  identical-file count). The skeleton is rendered with all the answers in the
+  project's `.copier-answers.yml` (`has_api`, `default_port`, ...). Usage:
+  `venv/Scripts/python.exe scripts/align_to_template.py <project-path>
+  [--report out.md]` (`--app-name` only for a project without
+  `.copier-answers.yml`).
 
 The Claude Code skill that drives an alignment (`align-to-template`) is versioned
 in this repo at `.claude/skills/align-to-template/SKILL.md` (excluded from the

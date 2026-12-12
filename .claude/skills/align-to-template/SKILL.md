@@ -1,22 +1,22 @@
 ---
 name: align-to-template
-description: Use when asked to align, update, or migrate an existing FastAPI+NiceGUI project to redberry-webapp-template — phrases like "allinea questo progetto al template", "porta X sul template", "aggiorna il progetto al template". Drives alignment via `copier update` (safe 3-way merge) plus a reviewed diff for drift the template never touched — never a blind file overwrite.
+description: Use when asked to align, update, or migrate an existing FastAPI + Jinja2/HTMX + redberry-webkit project to redberry-webapp-template — phrases like "allinea questo progetto al template", "porta X sul template", "aggiorna il progetto al template". Drives alignment via `copier update` (safe 3-way merge) plus a reviewed diff for drift the template never touched — never a blind file overwrite.
 ---
 
 # Align to Template
 
-Guida un allineamento completo di un progetto esistente a `redberry-webapp-template`.
+Guida un allineamento completo di un progetto esistente a `redberry-webapp-template`
+(FastAPI + Jinja2/HTMX, chrome/auth/config/metriche da `redberry-webkit`).
 
 **Perché questa skill esiste, e perché questa versione**: la v1 usava
 `scripts/align_to_template.py` per generare una skeleton fresca e poi **sostituiva
 integralmente** i file "owned dal template" (main.py, Dockerfile, docker-compose*,
 login.html, script). Testata su un progetto reale (`news_scraper`), quella
 sostituzione ha cancellato 316 righe di route applicative da `app/main.py` e
-personalizzazioni Docker legittime e necessarie (`NICEGUI_STORAGE_PATH`, `shm_size`
-per Playwright, volume `./debug`) — nessuno di questi file è mai puro boilerplate
-in un progetto maturo. "Sostituzione integrale" è l'errore opposto a quello che la
-skill doveva risolvere: non lascia più pezzi vecchi indietro, ma distrugge lavoro
-legittimo. **Non farlo mai più.**
+personalizzazioni Docker legittime e necessarie (`shm_size` per Playwright, volume
+`./debug`) — nessuno di questi file è mai puro boilerplate in un progetto maturo.
+"Sostituzione integrale" è l'errore opposto a quello che la skill doveva risolvere:
+non lascia più pezzi vecchi indietro, ma distrugge lavoro legittimo. **Non farlo mai più.**
 
 ## I due meccanismi, in ordine — non intercambiabili
 
@@ -26,20 +26,20 @@ legittimo. **Non farlo mai più.**
    resto, comprese le personalizzazioni dentro file "owned dal template". Dove non
    riesce a mergiare automaticamente, lascia conflict marker (`<<<<<<<`) — mai
    silenzio. **Questo è il meccanismo primario, sempre da provare per primo.**
-2. **`scripts/align_to_template.py`** — genera una skeleton fresca e confronta con
-   il progetto target. Serve solo per **visibilità**: trova drift che il template
-   non ha mai toccato (il progetto si è allontanato dalle convenzioni per conto
-   suo) o file completamente mancanti/aggiuntivi. **Non scrive mai nulla da solo.**
-   Ogni riga del suo report è materia di revisione manuale, mai di sostituzione
-   automatica.
+2. **`scripts/align_to_template.py`** — genera una skeleton fresca con le risposte
+   del progetto e confronta. Serve solo per **visibilità**: trova drift che il
+   template non ha mai toccato (il progetto si è allontanato dalle convenzioni per
+   conto suo) o file completamente mancanti/aggiuntivi. **Non scrive mai nulla da
+   solo.** Ogni riga del suo report è materia di revisione manuale, mai di
+   sostituzione automatica.
 
 ## Input
 
-`args`: `<path-progetto> [app_name] [app_slug]`
+`args`: `<path-progetto>`
 
-Se `app_name`/`app_slug` non sono forniti, cercali nel progetto target prima di
-procedere (es. `grep -r "cookie_name=" app/ui/router.py`, `_APP_NAME` in
-`app/ui/pages.py`) — non inventarli.
+Le risposte Copier (`app_name`, `app_slug`, `has_api`, `default_port`, `github_owner`)
+si leggono da `.copier-answers.yml` del progetto — non inventarle. Se il file manca,
+vedi passo 5.
 
 ## Passi
 
@@ -53,7 +53,8 @@ esplicitamente all'utente prima di continuare.
 ### 1. `copier update` — passo primario
 
 Verifica che il progetto abbia `.copier-answers.yml` (se manca, vedi passo 5 prima
-di procedere). Poi, dalla root del progetto target:
+di procedere). Poi, dalla root del progetto target (copier è nel venv del template:
+`C:/redberry/src/redberry-webapp-template/venv/Scripts/copier.exe`):
 
 ```
 copier update --trust --defaults
@@ -72,123 +73,144 @@ temporaneo, esegui l'update, poi `git add` dei file in conflitto risolti, ripris
 fondere il commit temporaneo nel commit finale — mai lasciarlo puntato al path locale.
 
 Risolvi eventuali conflict marker leggendo entrambi i lati — mai accettare un lato
-alla cieca.
+alla cieca. Tipico: lo scope del banner/`api_tokens_field` (`"/api/v1/*"` nel
+template) va tenuto quello reale del progetto.
+
+I test che `copier update` aggiunge a `tests/test_main.py` possono duplicare test
+già scritti a mano dal progetto: cerca il duplicato e tieni il più completo (di
+solito quello del template), mai due test per la stessa cosa.
 
 ### 2. `align_to_template.py` — visibilità sul resto
 
+Dal template (legge le risposte da `.copier-answers.yml` del progetto):
+
 ```
-venv/Scripts/python.exe scripts/align_to_template.py <path-progetto> \
-  --app-name "<Nome App>" --app-slug <slug> --report /tmp/align_report.md
+venv/Scripts/python.exe scripts/align_to_template.py <path-progetto> --report <scratchpad>/align_report.md
 ```
 
 Il report ha 4 sezioni (owned-divergenti, comuni-divergenti-attesi, solo-nel-target,
 solo-nello-skeleton). **Nessuna sezione autorizza una scrittura automatica.** Per
-ogni file segnalato:
+ogni file segnalato, diff riga per riga contro la skeleton:
 
-- Se `copier update` lo ha già lasciato intatto ed è nella sezione "owned
-  divergente", la divergenza residua è quasi certamente personalizzazione
-  legittima (route applicative, config Docker specifiche) — verificalo leggendo il
-  diff riga per riga, non assumerlo.
-- Se il diff mostra chiaramente un pattern del template rimasto vecchio (es.
-  `pages.py` senza `_page_setup`/`_header`/`_footer`, `main.py` senza
-  `resolve_env_path()`), quella è materia di porting mirato: modifica solo l'hunk
-  interessato, mai il file intero.
+- Sezione "owned divergente" dopo `copier update`: la divergenza residua è quasi
+  certamente personalizzazione legittima (route applicative in `app/main.py`,
+  config Docker specifiche) — verificalo leggendo il diff, non assumerlo.
+- Se il diff mostra un pattern del template rimasto vecchio o riscritto a mano,
+  quella è materia di porting mirato: modifica solo l'hunk, mai il file intero.
+  Esempi: valore di riserva diverso da quello del template
+  (`get_int("REFRESH_INTERVAL", 30)` vs `5`), commenti di `.env.example`/README
+  superati dal codice, righe di `static/app.css` che il template ha già.
+- **Divergenza presente in più progetti** (stessa riga riscritta a mano in N
+  progetti) → la correzione va alla radice, nel template (o in `redberry-webkit`
+  se è codice condiviso), poi si porta nei progetti. Mai solo nel progetto corrente.
 - File "solo nel target" → business logic reale (porta se serve) vs file di
   lavoro/meta del progetto (lascia stare, verifica solo che non duplichi qualcosa
-  che il template offre già).
-- File "solo nello skeleton" → valuta se il progetto ne ha bisogno.
+  che il template o il webkit offrono già).
+- File "solo nello skeleton" → valuta se il progetto ne ha bisogno
+  (`app/libs/example.py` e il suo test sono placeholder: assenti = ok).
+- `AGENTS.md`/`README.md`: rileggi le parti specifiche del progetto contro il
+  codice attuale — frasi superate (comportamento cambiato, script mancanti
+  nell'elenco) vanno corrette.
 
 Se un file non è chiaramente classificabile, chiedi all'utente — non indovinare.
 
 ### 3. Checklist finale — meccanica, non a memoria
 
 Questo passo non è opzionale e non si spunta "a occhio": ruff/mypy/pytest
-verificano che il codice giri, non che sia coerente con le guideline (colori,
-spaziature, pattern Docker/auth). Qui si verifica quello — con grep dove
-possibile, con lettura esplicita dove serve giudizio.
+verificano che il codice giri, non che sia coerente con template e webkit.
 
 **3a. Grep meccanico (esegui sempre, riporta ogni hit prima di ignorarlo):**
 
 ```bash
-# nicegui.md — niente hex fuori da login.html; eccezioni legittime: chart
-# rendering (matplotlib/plotting), template PDF (.html.jinja per documenti) —
-# verifica comunque ogni hit, non escluderle a priori dal grep
-grep -rnE "#[0-9A-Fa-f]{3,6}" app/ --include=*.py | grep -v login.html
+# colori: niente hex nel codice UI né in static/app.css (usa i token var(--...) del
+# webkit); eccezioni legittime: rendering grafici (matplotlib), template PDF
+grep -rnE "#[0-9A-Fa-f]{3,6}" app/ static/app.css --include=*.py --include=*.html --include=*.css
 
-# nicegui.md — classi Tailwind al posto di Quasar
-grep -rnE '"(text-xl|text-lg|text-sm|font-bold|font-semibold|w-full|p-[0-9]|m-[0-9]|rounded-|bg-gray|bg-white)' app/
+# NiceGUI è legacy: nessun import/dipendenza nei progetti dal template
+grep -rni "nicegui" app/ requirements.txt
 
-# nicegui.md — dark mode hardcoded invece di app.storage.user
-grep -rn "ui.dark_mode(True)\|ui.dark_mode(False)\|ui.dark_mode(value=True)\|ui.dark_mode(value=False)" app/
+# auth/gate/chrome stanno nel webkit: il progetto non aggiunge middleware, login o
+# AuthManager propri; app/main.py parte da `app = web.app`
+grep -rn "add_middleware\|middleware(\"http\")\|AuthManager(\|login.html" app/
+grep -n "^app = web.app" app/main.py
 
-# docker.md — env_file: è vietato (deve essere bind-mount + ENV_FILE)
+# token API: solo Depends(web.verify_api_token), mai controlli Authorization a mano
+grep -rn "Authorization\|API_TOKENS" app/ --include=*.py | grep -v "api_tokens_field\|open_api_banner"
+
+# pezzi condivisi del webkit, mai riscritti a mano: banner (wk-banner via
+# web.open_api_banner), campi config (api_tokens_field, metrics_retention_field),
+# errore body JSON (body_error_detail)
+grep -rnE 'class=\\?"(banner|pf-banner|rb-banner)' app/ static/
+grep -rn "\"METRICS_RETENTION_DAYS\"\|\"API_TOKENS\"" app/ui/layout.py
+grep -rn "invalid request body\|invalid JSON body" app/ --include=*.py
+
+# chrome del webkit mai ridefinito in static/app.css (solo regole di progetto)
+grep -nE "^\.(wk-|topbar|sidebar|nav)" static/app.css
+
+# docker.md — env_file: è vietato (bind-mount + ENV_FILE)
 grep -n "env_file:" docker-compose*.yml
 
-# docker.md — named volumes invece di bind mount (pattern sospetto: nome senza ./ o /)
+# docker.md — named volumes invece di bind mount (nome senza ./ o /)
 grep -nE "^\s+- [a-zA-Z_-]+:/[a-z]" docker-compose*.yml
 
 # docker.md §7 — TZ deve essere in environment: su entrambi i compose
 grep -L "TZ=" docker-compose.yml docker-compose-dev.yml
 
-# nicegui.md — NICEGUI_STORAGE_PATH deve puntare dentro un bind mount, non default
-grep -n "NICEGUI_STORAGE_PATH" docker-compose.yml docker-compose-dev.yml
+# uvicorn.md §2 — workers mai passato esplicitamente
+grep -rn "workers=" app/ Dockerfile docker-compose*.yml
 
-# uvicorn.md §2 — workers non deve mai essere passato esplicitamente
-grep -rn "workers=" app/main.py Dockerfile docker-compose*.yml
-
-# uvicorn.md — docs_url/redoc_url/openapi_url devono essere gated su DEV
-grep -n "docs_url\|redoc_url\|openapi_url" app/main.py
+# /docs, /redoc, openapi li gestisce il webkit (gated su DEV): il progetto non li tocca
+grep -rn "docs_url\|redoc_url\|openapi_url" app/
 
 # python.md — niente print() fuori da script CLI (scripts/)
 grep -rn "print(" app/ --include=*.py
 
 # python.md — timezone: niente datetime.now()/fromtimestamp() bare (senza tz=)
 grep -rnE "datetime\.now\(\)|fromtimestamp\([^,)]*\)" app/ --include=*.py
+
+# pin webkit identico a quello del template
+grep -h "redberry-webkit" requirements.txt C:/redberry/src/redberry-webapp-template/requirements.txt
+
+# script .sh eseguibili (core.fileMode=false: copier non porta il mode)
+git ls-files -s scripts/*.sh   # atteso 100755
+
+# _src_path tornato al remote GitHub
+grep -n "_src_path" .copier-answers.yml
 ```
 
 Ogni hit va giudicato, non scartato automaticamente: es. hex in un file di
-plotting o in un template PDF sono legittimi, hex in `pages.py`/`components.py`
-no. Segnala esplicitamente cosa hai trovato e perché lo consideri conforme o
-no — non saltare la riga di output.
+plotting sono legittimi, hex in `pages.py`/`app.css` no. Segnala esplicitamente
+cosa hai trovato e perché lo consideri conforme o no — non saltare la riga di output.
 
 **Drift nominale (nomi/struttura diversi ma stesso comportamento) NON è
 un'eccezione accettabile.** Lo scopo del template è uniformare tutte le app
-che ne ereditano — un middleware di auth che fa la stessa cosa ma si chiama
-`ui_auth_gate`/`_UI_SOCKET_PREFIX` invece di `_auth_gate`/`_UI_PREFIX`/
-`_LOGIN_PATHS`/`_UI_BYPASS_PREFIXES` (pattern canonico in `app/main.py.jinja`)
-è materia di fix, non di nota a margine. Non liquidarlo con "funzionalmente
-equivalente, non lo tocco" — allinealo al pattern canonico nello stesso passo
-in cui lo trovi.
-
-```bash
-# uvicorn.md / fastapi-auth.md — nome canonico del gate middleware e delle sue
-# costanti; qualunque variante (nome diverso, costanti diverse) va allineata
-grep -n "_auth_gate\|_UI_PREFIX\|_LOGIN_PATHS\|_UI_BYPASS_PREFIXES" app/main.py
-```
-
-Se il grep non trova questi 4 simboli esatti in `app/main.py`, il middleware
-va riscritto per farli comparire — confrontando riga per riga con
-`redberry-webapp-template/app/main.py.jinja` (il blocco tra `app = FastAPI(`
-e `@app.get("/health")`), non solo "verificato che funzioni allo stesso modo".
+che ne ereditano — una funzione propria che fa la stessa cosa di un pezzo del
+webkit (`require_api_token` al posto di `web.verify_api_token`, una classe
+`.banner` al posto di `wk-banner`, un campo config scritto a mano al posto di
+`metrics_retention_field()`) è materia di fix, non di nota a margine. Non
+liquidarlo con "funzionalmente equivalente, non lo tocco" — allinealo nello
+stesso passo in cui lo trovi.
 
 **3b. Lettura esplicita (contro il codice reale del progetto target, non a memoria):**
-- `fastapi-auth.md` → "New project checklist"
-- `nicegui.md` §11 → checklist completa
-- `uvicorn.md` §1/§2 → resolve_env_path/entrypoint singolo, HOST/PORT via env
+- `fastapi-auth.md` → "API routes outside `/ui`", "Trusted proxy / IP resolution"
+- `uvicorn.md` §1/§2/§7/§8 → env resolver, entrypoint singolo, shape degli errori,
+  metriche per richiesta
 - `docker.md` §2/§5/§6/§7 → bind mount, due compose file, TZ, indirizzo bind
 
 Ogni voce va verificata leggendo il file corrispondente.
 
 ### 4. Verifica
 
-- `scripts/checks.bat`/`.sh` nel progetto target (ruff/mypy/pytest)
-- Avvio reale e smoke test in browser della golden path
+- ruff check, ruff format --check, mypy app, pytest (venv del progetto, env da
+  `C:\redberry\bin\set_env.bat`) — **una sola volta, alla fine**
+- Avvio reale e smoke test in browser della golden path (fatto dall'utente)
 
 ### 5. Adozione Copier (se `.copier-answers.yml` manca)
 
 Genera una skeleton temporanea con `copier copy` usando le risposte del progetto
-(passo 2 già lo fa), poi copia `.copier-answers.yml` dalla skeleton nel progetto
-target. Da quel momento `copier update` è disponibile per i prossimi allineamenti.
+(`align_to_template.py --app-name ...`), poi copia `.copier-answers.yml` dalla
+skeleton nel progetto target. Da quel momento `copier update` è disponibile per i
+prossimi allineamenti.
 
 ## Cosa NON fare
 
@@ -198,5 +220,6 @@ target. Da quel momento `copier update` è disponibile per i prossimi allineamen
 - Non saltare `copier update` per andare dritti al confronto skeleton-fresca — è il
   meccanismo più sicuro, va sempre provato per primo.
 - Non spuntare la checklist del passo 3 senza aver letto il file corrispondente.
-- Non inventare `app_name`/`app_slug` se non espliciti: cercarli nel progetto.
+- Non inventare le risposte Copier: si leggono da `.copier-answers.yml`.
 - Non lasciare `_src_path` puntato al template locale dopo un test/allineamento.
+- Non correggere solo nel progetto una divergenza che compare in più progetti.
