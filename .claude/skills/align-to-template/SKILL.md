@@ -176,7 +176,19 @@ git ls-files -s scripts/*.sh   # atteso 100755
 
 # _src_path tornato al remote GitHub
 grep -n "_src_path" .copier-answers.yml
+
+# webkit >= 0.20.0: HTMX ed ECharts li serve webkit (/ui/_assets), mai copie in static/ né tag di HTMX
+ls static/htmx.min.js static/echarts.min.js 2>/dev/null
+grep -rn "_static/htmx\|_static/echarts" app/ tests/
+
+# webkit >= 0.20.0: i test che fanno POST a /ui o /auth/ mandano Sec-Fetch-Site: same-origin
+grep -rn "TestClient(" tests/ | grep -v "headers="
+
+# webkit >= 0.20.0: API chiuse senza token, nessun testo che le dica aperte
+grep -rniE "API aperte|unauthenticated|empty = open" app/ README.md AGENTS.md .env.example
 ```
+
+Prima di portare un progetto a webkit 0.20.0 leggere "Upgrading to 0.20.0" nel CHANGELOG di redberry-webkit: senza API_TOKENS le API rispondono 503.
 
 Ogni hit va giudicato, non scartato automaticamente: es. hex in un file di
 plotting sono legittimi, hex in `pages.py`/`app.css` no. Segnala esplicitamente

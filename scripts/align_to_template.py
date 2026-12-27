@@ -22,7 +22,6 @@ TEMPLATE_OWNED_FILES = {
     "docker-compose.yml",
     "docker-compose-dev.yml",
     ".dockerignore",
-    "static/htmx.min.js",
     "scripts/run.bat",
     "scripts/run.sh",
     "scripts/checks.bat",

@@ -28,7 +28,8 @@ _TEMPLATE_ROOT = Path(__file__).resolve().parent.parent
 _DEFAULT_PROJECTS_ROOT = _TEMPLATE_ROOT.parent
 
 _VERBATIM_PATHS = [
-    "static/htmx.min.js",
+    "app/__main__.py",
+    "scripts/set_password.py",
 ]
 
 

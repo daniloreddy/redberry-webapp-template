@@ -27,7 +27,7 @@ app/
     ├── layout.py            Dati: APP_NAME, NAV_ITEMS, EXTRA_HEAD, CONFIG_FIELDS.
     └── pages.py              Dashboard (fragment HTMX in polling). Login, gate e /ui/config
                               sono in redberry_webkit.bootstrap, non qui.
-static/                      htmx.min.js (vendored, verbatim) + app.css del progetto; opzionali
+static/                      app.css del progetto (HTMX ed ECharts li serve webkit a /ui/_assets); opzionali
                               favicon.(png|ico|svg) / logo.(svg|png) → serviti a /ui/_assets/favicon|logo.
                               (solo regole delle sue pagine; la chrome è di webkit).
 scripts/                    set_password.sh/.bat (+ .py), {% if has_api %}generate_token.sh/.bat, {% endif %}checks.sh/.bat, run.sh/.bat — vedi Sviluppo.
@@ -50,9 +50,13 @@ TODO: mappa di eventuali package aggiuntivi non appena il progetto ne ha.
   pool chiusi a fine lifespan, dopo il cancel dei task di background, in ordine inverso; mai in un
   `finally` di un task `add_background` (il cancel non viene atteso).
 - **UI sotto `/ui`**, mai su root — è il confine che rende univoco cosa è protetto da
-  cookie (`/ui/*`) e cosa da Bearer opt-in (il resto) — vedi `_auth_gate` in
-  `redberry_webkit/bootstrap.py`. `/ui/_assets` (app.css di webkit) e `/ui/_static` (htmx, css
-  progetto) sono esenti dal gate: devono caricare anche su `/login`.
+  cookie (`/ui/*`) e cosa da Bearer obbligatorio (il resto: 503 finché API_TOKENS è vuoto) —
+  vedi `_auth_gate` in `redberry_webkit/bootstrap.py`. `/ui/_assets` (app.css, HTMX ed
+  ECharts di webkit) e `/ui/_static` (css del progetto) sono esenti dal gate: devono
+  caricare anche su `/login`.
+- **Controllo dell'origine**: webkit rifiuta con 403 i POST a `/ui` e `/auth/` senza
+  `Sec-Fetch-Site: same-origin` o `Origin` corrispondente; nei test usare
+  `TestClient(app, headers={"Sec-Fetch-Site": "same-origin"})`.
 - **Logout POST-only** (form nella topbar di webkit), mai GET.
 - **Login capato da semaforo**: `_login_semaphore` in `redberry_webkit/bootstrap.py` limita a
   `LOGIN_MAX_CONCURRENT=4` le verifiche scrypt concorrenti (~128MB/~150-250ms
