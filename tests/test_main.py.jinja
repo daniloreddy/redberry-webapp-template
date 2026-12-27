@@ -12,6 +12,10 @@ from redberry_webkit.metrics import MetricsStore
 from app.core import web
 from app.main import app
 
+TOKEN = "abc123"
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}
+
 # Generic behaviour (login, /ui gate, /ui/config, rate limit, bearer tokens, branding) is tested in
 # redberry-webkit (tests/test_bootstrap.py). Here: only that this project wired it up, plus its own routes.
 
@@ -19,7 +23,8 @@ from app.main import app
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     # Context manager so the lifespan (metrics.init_db, background loops) runs.
-    with TestClient(app) as c:
+    # Browsers send this header; webkit refuses a POST to /ui or /auth without it.
+    with TestClient(app, headers=SAME_ORIGIN) as c:
         yield c
 
 
@@ -77,7 +82,7 @@ def test_config_page_shows_metrics_retention(client: TestClient) -> None:
 def test_dashboard_warns_while_api_tokens_unset(client: TestClient) -> None:
     _login(client)
     assert "wk-banner warn" in client.get("/ui/fragment/live").text
-    web.config.update_many({"API_TOKENS": "abc123"})
+    web.config.update_many({"API_TOKENS": TOKEN})
     assert "wk-banner" not in client.get("/ui/fragment/live").text
 
 
@@ -92,30 +97,45 @@ def test_live_fragment_requires_login(client: TestClient) -> None:
 
 
 def test_shared_assets_and_project_css(client: TestClient) -> None:
-    for path in ("/login", "/ui/_assets/app.css", "/ui/_assets/app.js", "/ui/_static/app.css"):
+    for path in (
+        "/login",
+        "/ui/_assets/app.css",
+        "/ui/_assets/app.js",
+        "/ui/_assets/htmx.min.js",
+        "/ui/_static/app.css",
+    ):
         assert client.get(path).status_code == 200, path
 
 
+def test_dashboard_loads_htmx_once(client: TestClient) -> None:
+    _login(client)
+    assert client.get("/ui/").text.count("htmx.min.js") == 1
+
+
 def test_example_endpoint_ok(client: TestClient) -> None:
-    response = client.get("/api/v1/example", params={"name": "Danilo"})
+    web.config.update_many({"API_TOKENS": TOKEN})
+    response = client.get("/api/v1/example", params={"name": "Danilo"}, headers=AUTH)
     assert response.status_code == 200
     assert response.json() == {"message": "Hello, Danilo!"}
 
 
 def test_example_endpoint_records_metrics_and_shows_on_dashboard(client: TestClient) -> None:
-    client.get("/api/v1/example")
+    web.config.update_many({"API_TOKENS": TOKEN})
+    assert client.get("/api/v1/example", headers=AUTH).status_code == 200
     _login(client)
     assert "<td>" in client.get("/ui/fragment/live").text
 
 
 def test_example_endpoint_rate_limited(client: TestClient) -> None:
+    web.config.update_many({"API_TOKENS": TOKEN})
     web.config.update_many({"RATE_LIMIT": "2/minute"})
     for _ in range(2):
-        assert client.get("/api/v1/example").status_code == 200
-    assert client.get("/api/v1/example").status_code == 429
+        assert client.get("/api/v1/example", headers=AUTH).status_code == 200
+    assert client.get("/api/v1/example", headers=AUTH).status_code == 429
 
 
-def test_example_endpoint_requires_token_when_configured(client: TestClient) -> None:
-    web.config.update_many({"API_TOKENS": "abc123"})
+def test_example_endpoint_needs_a_token(client: TestClient) -> None:
+    assert client.get("/api/v1/example", headers=AUTH).status_code == 503
+    web.config.update_many({"API_TOKENS": TOKEN})
     assert client.get("/api/v1/example").status_code == 401
-    assert client.get("/api/v1/example", headers={"Authorization": "Bearer abc123"}).status_code == 200
+    assert client.get("/api/v1/example", headers=AUTH).status_code == 200

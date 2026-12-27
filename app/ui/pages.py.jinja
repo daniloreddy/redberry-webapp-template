@@ -34,7 +34,7 @@ def _row(r: RequestRow) -> Markup:
 
 
 async def _live_fragment() -> Markup:
-    """{% if has_api %}Open-API banner + metric{% else %}Metric{% endif %} cards + request table + the auto-refresh status label (the content of `#live`)."""
+    """{% if has_api %}Closed-API banner + metric{% else %}Metric{% endif %} cards + request table + the auto-refresh status label (the content of `#live`)."""
     stats = await web.metrics.get_stats()
     errors = stats["error_requests"]
     cards = Markup("").join(
@@ -67,7 +67,7 @@ async def _live_fragment() -> Markup:
 async def dashboard() -> str:
     polling = Markup("")
     if web.config.get_bool("REFRESH_ENABLED"):
-        interval = max(1, web.config.get_int("REFRESH_INTERVAL", 5))
+        interval = max(2, web.config.get_int("REFRESH_INTERVAL", 5))
         polling = Markup(' hx-get="/ui/fragment/live" hx-trigger="every {}s" hx-swap="innerHTML"').format(interval)
     content = Markup('<div id="live"{}>{}</div>').format(polling, await _live_fragment())
     return web.layout.render_page("Dashboard", "Dashboard", content)
