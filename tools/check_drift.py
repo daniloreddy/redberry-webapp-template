@@ -1,7 +1,7 @@
 """Detect drift between scaffolded projects and this template.
 
 `copier update` only reports the pinned `_commit` as stale/current — it does not
-verify that files meant to be copied verbatim (see fastapi-auth.md, uvicorn.md)
+verify that files meant to be copied verbatim (see web-auth.md, uvicorn.md)
 still match the template's actual rendered content. A project can hand-rewrite
 one of those files entirely and `copier update` will happily 3-way-merge around
 it without ever flagging the divergence. This script renders the template fresh

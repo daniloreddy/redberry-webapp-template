@@ -3,7 +3,7 @@
 Generato da [`redberry-webapp-template`](https://github.com/{{ github_owner }}/redberry-webapp-template).
 Le convenzioni Python/FastAPI/Jinja2+HTMX generali vivono nelle regole globali
 dell'utente (`~/.claude/rules/python.md`; `~/.claude/guidelines/uvicorn.md`,
-`fastapi-auth.md`, `docker.md`) — questo file **non le ripete**, documenta
+`web-auth.md`, `docker.md`) — questo file **non le ripete**, documenta
 solo cosa è specifico di questo progetto.
 
 ## Cos'è
@@ -57,6 +57,10 @@ TODO: mappa di eventuali package aggiuntivi non appena il progetto ne ha.
 - **Controllo dell'origine**: webkit rifiuta con 403 i POST a `/ui` e `/auth/` senza
   `Sec-Fetch-Site: same-origin` o `Origin` corrispondente; nei test usare
   `TestClient(app, headers={"Sec-Fetch-Site": "same-origin"})`.
+- **Limite al body**: oltre `max_body_bytes` di `AppSpec` (default 4 MiB, un numero o una funzione per un valore
+  tenuto in config) webkit risponde 413. Chi riceve upload o allegati lo alza in `app/core.py`.
+- **Ordine sulle API**: limite di richieste, poi token, poi route. Lo fa `web.verify_api_token`: anche chi sbaglia
+  token consuma il limite.
 - **Logout POST-only** (form nella topbar di webkit), mai GET.
 - **Login capato da semaforo**: `_login_semaphore` in `redberry_webkit/bootstrap.py` limita a
   `LOGIN_MAX_CONCURRENT=4` le verifiche scrypt concorrenti (~128MB/~150-250ms
@@ -87,6 +91,8 @@ scripts/set_password.sh   # prima esecuzione (Windows: set_password.bat), impost
 scripts/generate_token.sh # stampa un Bearer token casuale per API_TOKENS (Windows: generate_token.bat)
 {% endif -%}
 ```
+
+La CI (`.github/workflows/ci.yml`) esegue `scripts/checks.sh` ad ogni push e pull request su `main`.
 
 ## Allineamento al template
 

@@ -188,7 +188,7 @@ Copier-"owned" file):
   the pinned commit in `.copier-answers.yml`; it doesn't verify that files
   meant to stay "copied verbatim" (`app/__main__.py`, `scripts/set_password.py`,
   and in general anything documented as a reference implementation in
-  fastapi-auth.md/uvicorn.md) are still identical to the template's current render. A
+  web-auth.md/uvicorn.md) are still identical to the template's current render. A
   derived scaffold can rewrite one of these files by hand and `copier
   update` will happily 3-way-merge around the change without ever flagging
   the divergence. The script re-renders the template with each sibling

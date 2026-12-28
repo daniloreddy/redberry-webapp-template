@@ -186,9 +186,17 @@ grep -rn "TestClient(" tests/ | grep -v "headers="
 
 # webkit >= 0.20.0: API chiuse senza token, nessun testo che le dica aperte
 grep -rniE "API aperte|unauthenticated|empty = open" app/ README.md AGENTS.md .env.example
+
+# webkit >= 0.21.0: body oltre 4 MiB = 413; chi riceve di più imposta max_body_bytes in AppSpec
+grep -rnE "MAX_[A-Z_]*(BYTES|MB|SIZE)|UploadFile|max_body_bytes" app/ --include=*.py
+
+# CI presente
+ls .github/workflows/ci.yml
 ```
 
 Prima di portare un progetto a webkit 0.20.0 leggere "Upgrading to 0.20.0" nel CHANGELOG di redberry-webkit: senza API_TOKENS le API rispondono 503.
+
+Prima di portare un progetto a webkit 0.21.0 leggere "Upgrading to 0.21.0" nello stesso CHANGELOG: chi riceve upload o allegati oltre 4 MiB deve impostare max_body_bytes, altrimenti risponde 413.
 
 Ogni hit va giudicato, non scartato automaticamente: es. hex in un file di
 plotting sono legittimi, hex in `pages.py`/`app.css` no. Segnala esplicitamente
@@ -204,7 +212,7 @@ liquidarlo con "funzionalmente equivalente, non lo tocco" — allinealo nello
 stesso passo in cui lo trovi.
 
 **3b. Lettura esplicita (contro il codice reale del progetto target, non a memoria):**
-- `fastapi-auth.md` → "API routes outside `/ui`", "Trusted proxy / IP resolution"
+- `web-auth.md` → "API routes outside `/ui`", "Trusted proxy / IP resolution"
 - `uvicorn.md` §1/§2/§7/§8 → env resolver, entrypoint singolo, shape degli errori,
   metriche per richiesta
 - `docker.md` §2/§5/§6/§7 → bind mount, due compose file, TZ, indirizzo bind
