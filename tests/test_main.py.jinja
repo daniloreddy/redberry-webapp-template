@@ -134,6 +134,12 @@ def test_example_endpoint_rate_limited(client: TestClient) -> None:
     assert client.get("/api/v1/example", headers=AUTH).status_code == 429
 
 
+def test_example_endpoint_rate_limit_runs_before_the_token(client: TestClient) -> None:
+    web.config.update_many({"API_TOKENS": TOKEN, "RATE_LIMIT": "2/minute"})
+    codes = [client.get("/api/v1/example").status_code for _ in range(3)]
+    assert codes == [401, 401, 429]
+
+
 def test_example_endpoint_needs_a_token(client: TestClient) -> None:
     assert client.get("/api/v1/example", headers=AUTH).status_code == 503
     web.config.update_many({"API_TOKENS": TOKEN})

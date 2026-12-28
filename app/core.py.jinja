@@ -14,6 +14,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_DEFAULTS: dict[str, str] = {}
 SECRET_KEYS: set[str] = set()
 
+# A project that receives more than 4 MiB (uploads, attachments) sets max_body_bytes in AppSpec: an int, or a callable
+# for a value kept in config. Above it webkit answers 413.
 # Everything else (auth, login, /ui gate, /health, /ui/config, logging, rate limiting, CLI) lives in
 # redberry_webkit.bootstrap: do not copy it back here.
 web = create_app(
