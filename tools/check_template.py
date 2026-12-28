@@ -42,7 +42,7 @@ def ok(msg: str) -> None:
 
 def _which(name: str) -> str:
     # Git hooks run from GUIs (VS Code) with a PATH that lacks copier: fall back to this repo's own venv.
-    venv_bin = TEMPLATE / "venv" / ("Scripts" if os.name == "nt" else "bin")
+    venv_bin = TEMPLATE / ("venv/Scripts" if os.name == "nt" else ".venv/bin")
     return shutil.which(name) or shutil.which(name, path=str(venv_bin)) or name
 
 
@@ -57,7 +57,9 @@ def scaffold(dest: Path, *answers: str) -> bool:
     snapshot = dest.parent / "template"
     if not snapshot.exists():
         shutil.copytree(
-            TEMPLATE, snapshot, ignore=shutil.ignore_patterns(".git", "venv", ".venv", "__pycache__", "node_modules")
+            TEMPLATE,
+            snapshot,
+            ignore=shutil.ignore_patterns(".git", "venv", ".venv", "__pycache__", "node_modules", "plan"),
         )
     data = [arg for answer in ("app_name=Probe App", *answers) for arg in ("-d", answer)]
     r = run(["copier", "copy", "--trust", "--defaults", *data, str(snapshot), str(dest)])
@@ -77,8 +79,8 @@ def check_invariants(dest: Path) -> None:
         (fail if lf_only else ok)(f"{bat.relative_to(dest)} CRLF")
     for sh in dest.rglob("*.sh"):
         (fail if b"\r\n" in sh.read_bytes() else ok)(f"{sh.relative_to(dest)} LF")
-    workflows = dest / ".github" / "workflows"
-    (ok if workflows.is_dir() and list(workflows.glob("*.y*ml")) else fail)("CI workflow present")
+    for workflow in ("ci.yml", "docker-publish.yml"):
+        (ok if (dest / ".github" / "workflows" / workflow).is_file() else fail)(f"CI workflow {workflow} present")
     readme = (dest / "README.md").read_text(encoding="utf-8") if (dest / "README.md").exists() else ""
     for heading in ("## Primo avvio (da zero)", "## Produzione"):
         (ok if heading in readme else fail)(f"README has '{heading}'")
@@ -122,7 +124,7 @@ def check_trust() -> None:
     pat = re.compile(r"copier (copy|update)\b(?! --trust)(?!`)")
     bad = 0
     for f in [*TEMPLATE.rglob("*.md"), *TEMPLATE.rglob("*.jinja")]:
-        if any(p in f.parts for p in ("venv", ".git", "tools")):
+        if any(p in f.parts for p in ("venv", ".venv", ".git", "tools")):
             continue
         for i, line in enumerate(f.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
             s = line.strip()
