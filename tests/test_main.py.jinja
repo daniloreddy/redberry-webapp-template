@@ -1,102 +1,97 @@
 from __future__ import annotations
 
+import importlib
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from redberry_webkit.auth import AuthManager
-from redberry_webkit.config import ConfigManager
-from redberry_webkit.metrics import MetricsStore
+from httpx import Response
+from redberry_webkit.framework import RunningApp, ui_violations
 
-from app.core import web
-from app.main import app
-
+SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}
+{%- if has_api %}
 TOKEN = "abc123"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
-SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}
+{%- endif %}
 
-# Generic behaviour (login, /ui gate, /ui/config, rate limit, bearer tokens, branding) is tested in
-# redberry-webkit (tests/test_bootstrap.py). Here: only that this project wired it up, plus its own routes.
+# Generic behaviour (login, /ui gate, /ui/config, rate limit, bearer tokens, pages chrome) is tested in
+# redberry-webkit (tests/test_example_app.py). Here: only that this project wired it up, plus its own routes.
+
+
+def _forget_app_modules() -> None:
+    for name in [name for name in sys.modules if name == "app" or name.startswith("app.")]:
+        del sys.modules[name]
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
-    # Context manager so the lifespan (metrics.init_db, background loops) runs.
-    # Browsers send this header; webkit refuses a POST to /ui or /auth without it.
-    with TestClient(app, headers=SAME_ORIGIN) as c:
-        yield c
+def running(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[RunningApp]:
+    # Fresh import of app.main per test; data/ and .env live in tmp_path, never in the project.
+    env_file = tmp_path / "test.env"
+    env_file.write_text("", encoding="utf-8")
+    monkeypatch.setenv("ENV_FILE", str(env_file))
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    for name in ("DEV", "TZ", "API_TOKENS", "RATE_LIMIT", "HOME_NOTICE", "REFRESH_INTERVAL"):
+        monkeypatch.delenv(name, raising=False)
+    _forget_app_modules()
+    try:
+        yield importlib.import_module("app.main").running
+    finally:
+        _forget_app_modules()
 
 
-@pytest.fixture(autouse=True)
-def _isolated_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Tests must not touch the project's real data/ or .env.
-    env_file = tmp_path / ".env"
-    env_file.write_text("RATE_LIMIT=20/minute" + chr(10), encoding="utf-8")
-    monkeypatch.setattr(
-        web,
-        "config",
-        ConfigManager(defaults=web.config._defaults, secret_keys=web.config._secret_keys, env_path=env_file),
-    )
-    monkeypatch.setattr(web, "metrics", MetricsStore(db_path=tmp_path / "metrics.db"))
-    monkeypatch.setattr(
-        web,
-        "auth",
-        AuthManager(auth_file=tmp_path / "auth.json", cookie_name=web.auth.cookie_name, token_ttl=web.auth.token_ttl),
-    )
-    web.limiter.reset()
+@pytest.fixture
+def client(running: RunningApp) -> Iterator[TestClient]:
+    # Context manager so the lifespan (metrics store, background loops) runs.
+    with TestClient(running.asgi) as test_client:
+        yield test_client
 
 
-def _login(client: TestClient) -> None:
-    web.auth.set_password("test-password-123")
-    client.post("/auth/login", data={"password": "test-password-123"}, follow_redirects=False)
+def _login(client: TestClient, running: RunningApp) -> None:
+    client.cookies.update(running.session_cookie())
+
+
+def _post(client: TestClient, path: str, data: dict[str, str]) -> Response:
+    return client.post(path, data=data, headers=SAME_ORIGIN, follow_redirects=False)
+
+
+def _save_config(client: TestClient, values: dict[str, str]) -> None:
+    assert _post(client, "/ui/config", values).status_code == 303
 
 
 def test_health(client: TestClient) -> None:
     assert client.get("/health").json() == {"status": "ok"}
 
 
-def test_dashboard_requires_login(client: TestClient) -> None:
+def test_pages_are_clean(running: RunningApp, client: TestClient) -> None:
+    assert running.page_hrefs() == ["/ui/", "/ui/config"]
+    _login(client, running)
+    for href in running.page_hrefs():
+        response = client.get(href)
+        assert response.status_code == 200, href
+        assert ui_violations(response.text, running.custom_components) == [], href
+
+
+def test_home_requires_login(client: TestClient) -> None:
     response = client.get("/ui/", follow_redirects=False)
     assert response.status_code == 302
     assert response.headers["location"] == "/login"
 
 
-def test_login_and_dashboard(client: TestClient) -> None:
-    _login(client)
-    page = client.get("/ui/")
-    assert page.status_code == 200
-    assert "Richieste totali" in page.text
-    assert "Aggiornato:" in page.text
-    fragment = client.get("/ui/fragment/live")
-    assert fragment.status_code == 200
-    assert "Richieste ok" in fragment.text
+def test_live_fragment(running: RunningApp, client: TestClient) -> None:
+    _login(client, running)
+    response = client.get("/ui/live")
+    assert response.status_code == 200
+    assert 'id="wk-live"' in response.text
+    assert ui_violations(response.text, running.custom_components) == []
 
 
-def test_config_page_shows_metrics_retention(client: TestClient) -> None:
-    _login(client)
-    assert 'name="METRICS_RETENTION_DAYS"' in client.get("/ui/config").text
-
-
-{% if has_api -%}
-def test_dashboard_warns_while_api_tokens_unset(client: TestClient) -> None:
-    _login(client)
-    assert "wk-banner warn" in client.get("/ui/fragment/live").text
-    web.config.update_many({"API_TOKENS": TOKEN})
-    assert "wk-banner" not in client.get("/ui/fragment/live").text
-
-
-def test_config_page_shows_api_tokens(client: TestClient) -> None:
-    _login(client)
-    assert 'name="API_TOKENS"' in client.get("/ui/config").text
-
-
-{% endif -%}
 def test_live_fragment_requires_login(client: TestClient) -> None:
-    assert client.get("/ui/fragment/live", follow_redirects=False).status_code == 302
+    assert client.get("/ui/live", follow_redirects=False).status_code == 302
 
 
-def test_shared_assets_and_project_css(client: TestClient) -> None:
+def test_login_assets_are_public(client: TestClient) -> None:
     for path in (
         "/login",
         "/ui/_assets/app.css",
@@ -107,41 +102,36 @@ def test_shared_assets_and_project_css(client: TestClient) -> None:
         assert client.get(path).status_code == 200, path
 
 
-def test_dashboard_loads_htmx_once(client: TestClient) -> None:
-    _login(client)
-    assert client.get("/ui/").text.count("htmx.min.js") == 1
+def test_home_notice_shows_after_save(running: RunningApp, client: TestClient) -> None:
+    _login(client, running)
+    assert "Chiusura alle 18" not in client.get("/ui/").text
+    _save_config(client, {"HOME_NOTICE": "Chiusura alle 18"})
+    assert "Chiusura alle 18" in client.get("/ui/").text
+{%- if has_api %}
 
 
-def test_example_endpoint_ok(client: TestClient) -> None:
-    web.config.update_many({"API_TOKENS": TOKEN})
+def test_api_is_closed_without_tokens(client: TestClient) -> None:
+    assert client.get("/api/v1/example", headers=AUTH).status_code == 503
+
+
+def test_api_needs_a_valid_token(running: RunningApp, client: TestClient) -> None:
+    _login(client, running)
+    _save_config(client, {"API_TOKENS": TOKEN})
+    assert client.get("/api/v1/example").status_code == 401
     response = client.get("/api/v1/example", params={"name": "Danilo"}, headers=AUTH)
     assert response.status_code == 200
     assert response.json() == {"message": "Hello, Danilo!"}
 
 
-def test_example_endpoint_records_metrics_and_shows_on_dashboard(client: TestClient) -> None:
-    web.config.update_many({"API_TOKENS": TOKEN})
+def test_api_is_rate_limited(running: RunningApp, client: TestClient) -> None:
+    _login(client, running)
+    _save_config(client, {"API_TOKENS": TOKEN, "RATE_LIMIT": "2/minute"})
+    assert [client.get("/api/v1/example", headers=AUTH).status_code for _ in range(3)] == [200, 200, 429]
+
+
+def test_api_request_is_shown_on_home(running: RunningApp, client: TestClient) -> None:
+    _login(client, running)
+    _save_config(client, {"API_TOKENS": TOKEN})
     assert client.get("/api/v1/example", headers=AUTH).status_code == 200
-    _login(client)
-    assert "<td>" in client.get("/ui/fragment/live").text
-
-
-def test_example_endpoint_rate_limited(client: TestClient) -> None:
-    web.config.update_many({"API_TOKENS": TOKEN})
-    web.config.update_many({"RATE_LIMIT": "2/minute"})
-    for _ in range(2):
-        assert client.get("/api/v1/example", headers=AUTH).status_code == 200
-    assert client.get("/api/v1/example", headers=AUTH).status_code == 429
-
-
-def test_example_endpoint_rate_limit_runs_before_the_token(client: TestClient) -> None:
-    web.config.update_many({"API_TOKENS": TOKEN, "RATE_LIMIT": "2/minute"})
-    codes = [client.get("/api/v1/example").status_code for _ in range(3)]
-    assert codes == [401, 401, 429]
-
-
-def test_example_endpoint_needs_a_token(client: TestClient) -> None:
-    assert client.get("/api/v1/example", headers=AUTH).status_code == 503
-    web.config.update_many({"API_TOKENS": TOKEN})
-    assert client.get("/api/v1/example").status_code == 401
-    assert client.get("/api/v1/example", headers=AUTH).status_code == 200
+    assert "/api/v1/example" in client.get("/ui/live").text
+{%- endif %}

@@ -1,44 +1,57 @@
 from __future__ import annotations
 
-import time
+from pathlib import Path
 
-from fastapi import Depends, Request
-from redberry_webkit.metrics import MetricsRecord
-from redberry_webkit.request_view import request_meta
+from redberry_webkit.framework import (
+    {% if has_api %}ApiInfo,
+    {% endif %}AppContext,
+    AppInfo,
+    ConfigKey,
+    WebkitApp,
+    build,
+)
 
-from app.core import web
-from app.libs.example import greet
-from app.ui.pages import router as pages_router
+{% if has_api %}from app.api import build_router
+{% endif %}from app.pages import home
 
-app = web.app
-app.include_router(pages_router)
+APP_NAME = "{{ app_name }}"
+APP_SLUG = "{{ app_slug }}"
 
 
-@app.get("/api/v1/example")
-@web.limiter.limit(lambda: web.config.get("RATE_LIMIT", "20/minute"))
-async def example_endpoint(
-    request: Request, name: str = "world", token: str | None = Depends(web.verify_api_token)
-) -> dict[str, str]:
-    """Placeholder endpoint — replace with the project's real API, keep the rate-limit
-    decorator and the Depends(web.verify_api_token) pattern."""
-    start = time.monotonic()
-    host = request.client.host if request.client else "unknown"
-    ip, user_agent = request_meta(request.headers, host, web.trusted_proxies)
-    extra = {"client_ip": ip, "user_agent": user_agent}
-    try:
-        message = greet(name)
-    except Exception as exc:  # placeholder: replace with the project's real error handling
-        await web.metrics.record(
-            MetricsRecord(
-                timestamp=time.time(),
-                status="error",
-                duration_s=time.monotonic() - start,
-                error_message=str(exc),
-                extra=extra,
-            )
-        )
-        raise
-    await web.metrics.record(
-        MetricsRecord(timestamp=time.time(), status="ok", duration_s=time.monotonic() - start, extra=extra)
-    )
-    return {"message": message}
+class App(WebkitApp):
+    """The starter app: a home page with the live requests, the settings{% if has_api %} and a JSON API{% endif %}."""
+
+    def info(self) -> AppInfo:
+        """The app's identity."""
+        return AppInfo(APP_NAME, APP_SLUG, Path(__file__).resolve().parent.parent)
+
+    def config(self) -> list[ConfigKey]:
+        """The two keys the home page reads."""
+        return [
+            ConfigKey.text(
+                "HOME_NOTICE",
+                "Avviso in home",
+                help="Testo mostrato in cima alla pagina Home. Vuoto = nascosto",
+            ),
+            ConfigKey.number(
+                "REFRESH_INTERVAL",
+                "Intervallo di aggiornamento (s)",
+                default=5,
+                help="Da 2 a 3600",
+            ),
+        ]
+{% if has_api %}
+    def api(self) -> ApiInfo:
+        """The JSON API, under `/api/v1`."""
+        return ApiInfo("/api/v1")
+{% endif %}
+    def register(self, ctx: AppContext) -> None:
+        """Declare the pages{% if has_api %} and the API routes{% endif %}."""
+        home.register(ctx)
+{%- if has_api %}
+        ctx.api(build_router())
+{%- endif %}
+
+
+running = build(App())
+asgi = running.asgi

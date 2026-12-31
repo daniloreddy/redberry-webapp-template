@@ -98,10 +98,9 @@ def check_no_api(dest: Path) -> None:
         text = (dest / name).read_text(encoding="utf-8")
         hit = "API_TOKENS=" in text or "generate_token" in text
         (fail if hit else ok)(f"has_api=false: {name} has no API_TOKENS/generate_token")
-    for name in ("app/ui/layout.py", "app/ui/pages.py"):
-        text = (dest / name).read_text(encoding="utf-8")
-        hit = "api_tokens_field" in text or "open_api_banner" in text or "API_TOKENS" in text
-        (fail if hit else ok)(f"has_api=false: {name} has no API_TOKENS field/banner")
+    main = (dest / "app" / "main.py").read_text(encoding="utf-8")
+    (fail if "ApiInfo" in main else ok)("has_api=false: app/main.py declares no ApiInfo")
+    (fail if (dest / "app" / "api.py").exists() else ok)("has_api=false: app/api.py absent")
 
 
 def check_pin() -> None:

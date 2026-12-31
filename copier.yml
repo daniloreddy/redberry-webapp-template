@@ -45,6 +45,7 @@ _exclude:
   - "REPORT.md"
   - "TEMPLATE-NOTES.md"
   - "{% if not has_api %}scripts/generate_token.*{% endif %}"
+  - "{% if not has_api %}app/api.py{% endif %}"
 
 _envops:
   keep_trailing_newline: true
