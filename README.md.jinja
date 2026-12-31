@@ -1,31 +1,34 @@
 # {{ app_name }}
 
-FastAPI/uvicorn + Jinja2/HTMX dashboard, cookie/JWT auth, hot-reloadable runtime
-config, rate limiting, metrics persisted to SQLite. Generato da
+Applicazione FastAPI/uvicorn con dashboard Jinja2/HTMX sul framework di
+[`redberry-webkit`](https://github.com/daniloreddy/redberry-webkit): pagine dichiarate in
+`app/main.py`, aggiornamento automatico, configurazione modificabile a runtime (hot-reload),
+login con password, metriche delle richieste su SQLite{% if has_api %}, API JSON protetta da Bearer token{% endif %}.
+Generato da
 [`redberry-webapp-template`](https://github.com/{{ github_owner }}/redberry-webapp-template)
 con [Copier](https://copier.readthedocs.io/). Vedi `AGENTS.md` per
 architettura e decisioni.
 
-Funzionalità condivise (auth, config, env resolution, log redaction,
-timezone, metrics) vengono da
-[`redberry-webkit`](https://github.com/daniloreddy/redberry-webkit) — questo
-repo aggiunge solo il wiring applicativo (`main.py`, routing, pagine
-Jinja2/HTMX, Docker, script).
+Login, pagine, configurazione, metriche, rate limit, log e timezone vengono da
+[`redberry-webkit`](https://github.com/daniloreddy/redberry-webkit): questo repo
+contiene solo le pagine e la configurazione di questa app.
 
 ## Primo avvio (da zero)
 
 Requisiti: Python 3.12+.
 
 1. Copia `.env.example` in `.env` (i default vanno bene in locale).
-2. Avvia: `scripts\run.bat` (Windows) oppure `scripts/run.sh` (Linux/Mac). Al primo avvio crea la venv e installa le dipendenze.
-3. In un secondo terminale imposta la password: `scripts\set_password.bat` (Windows) oppure `scripts/set_password.sh` (Linux/Mac).
+2. Imposta la password della dashboard: `scripts\run.bat set-password` (Windows) oppure `scripts/run.sh set-password` (Linux/Mac). Al primo avvio crea la venv e installa le dipendenze. Il comando non avvia il server.
+3. Avvia: `scripts\run.bat` (Windows) oppure `scripts/run.sh` (Linux/Mac).
 4. Apri http://127.0.0.1:{{ default_port }}/ui e accedi con quella password.
 
 Ogni comando può essere lanciato dalla root del progetto. Se qualcosa non parte: `scripts\checks.bat` / `scripts/checks.sh`.
 
 ## Configurazione (`.env`)
 
-Vedi `.env.example` per l'elenco completo. Variabili principali:
+Vedi `.env.example` per l'elenco completo. Le variabili di avvio (`HOST`, `PORT`, `DEV`, `TZ`,
+`DATA_DIR`, `TRUSTED_PROXIES`, `AUTH_SECURE_COOKIE`) si leggono solo dall'ambiente. Le altre si
+modificano anche da **Impostazioni** (`/ui/config`) e hanno effetto senza riavvio.
 
 | Variabile | Default | Note |
 |---|---|---|
@@ -33,14 +36,18 @@ Vedi `.env.example` per l'elenco completo. Variabili principali:
 | `PORT` | `{{ default_port }}` | |
 | `DEV` | `false` | `true` abilita `--reload` di uvicorn e riattiva `/docs`/`/redoc`. |
 | `TZ` | `UTC` | Fuso IANA per i timestamp mostrati in dashboard. |
+| `DATA_DIR` | *(vuoto)* | Cartella di password, log e metriche. Vuoto = `data/` nella root del progetto (Docker: `/app/data`). |
 | `TRUSTED_PROXIES` | `127.0.0.1` | IP dei reverse proxy fidati, usati per risolvere l'IP client reale. |
 | `AUTH_SECURE_COOKIE` | `0` | `1` forza il flag `Secure` sul cookie anche senza `X-Forwarded-Proto: https`. |
+| `HOME_NOTICE` | *(vuoto)* | Avviso in cima alla pagina Home. Vuoto = nascosto. |
+| `REFRESH_INTERVAL` | `5` | Secondi tra un aggiornamento e l'altro della Home (da 2 a 3600). |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARN` o `ERROR`. |
+| `UI_RATE_LIMIT` | `60/minute` | Limite per IP sulle azioni (POST) di `/ui`. |
+| `METRICS_RETENTION_DAYS` | `30` | Giorni di storico delle richieste (minimo 1). |
 {% if has_api -%}
-| `API_TOKENS` | *(vuoto)* | Bearer token comma-separated per eventuali endpoint API fuori da `/ui`. Vuoto = API chiuse (503 ad ogni richiesta), la dashboard lo segnala con un avviso; modificabile anche da Impostazioni. Genera un token con `scripts/generate_token.sh` (Windows: `generate_token.bat`). |
+| `API_TOKENS` | *(vuoto)* | Bearer token separati da virgola per l'API `/api/v1`. Vuoto = API chiuse (503 ad ogni richiesta), la dashboard lo segnala. Genera un token con `scripts\run.bat generate-token` (Linux/Mac: `scripts/run.sh generate-token`). |
+| `RATE_LIMIT` | `60/minute` | Limite per IP sull'API (sintassi slowapi, es. `60/minute`). |
 {% endif -%}
-| `RATE_LIMIT` | `20/minute` | Limite (sintassi slowapi) sugli endpoint API — hot-reload, editabile da `/ui/config`. |
-| `REFRESH_ENABLED` / `REFRESH_INTERVAL` | `true` / `5` | Auto-refresh dashboard — hot-reload, editabile da `/ui/config`. Minimo 2 secondi. |
-| `METRICS_RETENTION_DAYS` | `30` | Giorni di storico metriche in `data/metrics.db` (minimo 1) — hot-reload, editabile da `/ui/config`. |
 
 ## Docker
 
@@ -72,17 +79,17 @@ Esegue `ruff check`, `ruff format --check` (formato e fine riga LF; si corregge 
 
 ```
 app/
-├── __main__.py     # avvio locale (`python -m app`, usato da scripts/run.*): `run("app.main:app", web)`
-├── main.py         # le route del progetto (endpoint di esempio); niente blocco `__main__`
-├── core.py         # `web = create_app(AppSpec(...))`: tutto il resto (login, gate /ui, /health,
-│                   # /ui/config, log, rate limit, config reload) viene da redberry_webkit.bootstrap
-├── libs/           # logica pura specifica del progetto — example.py è un placeholder da sostituire
-└── ui/
-    ├── layout.py   # APP_NAME, NAV_ITEMS, CONFIG_FIELDS
-    └── pages.py    # dashboard (HTMX polling)
-static/             # app.css del progetto (HTMX ed ECharts li serve webkit)
-scripts/            # run/checks/set_password{% if has_api %}/generate_token{% endif %} (bat+sh), set_password.py
-data/               # auth.json, metrics.db, logs/ — gitignored
+├── __main__.py     # avvio locale (`python -m app`, usato da scripts/run.*): run(running, "app.main:asgi")
+├── main.py         # App(WebkitApp): nome, chiavi di config, pagine{% if has_api %} e API{% endif %}; running = build(App())
+{%- if has_api %}
+├── api.py          # le route JSON dell'API (`/api/v1/example`, endpoint di esempio)
+{%- endif %}
+├── pages/          # una pagina per modulo, con la sua funzione register: home.py (avviso, card, tabella richieste)
+└── libs/           # logica pura specifica del progetto — example.py è un placeholder da sostituire
+static/app.css      # solo variabili CSS (--*): i colori; il resto lo dà il framework
+scripts/            # run.sh/run.bat (avvio; anche set-password{% if has_api %} e generate-token{% endif %}), checks.sh/checks.bat
+tests/              # test_main.py (pagine, login, config{% if has_api %}, API{% endif %}), test_libs_example.py
+data/               # password, log, metriche — gitignored
 ```
 
 ## Produzione
@@ -95,10 +102,14 @@ docker compose up -d       # immagine da GHCR
 **Password dashboard.** Senza password il server parte ma ogni login fallisce. Sul server, in un terminale
 vero (via ssh: `ssh -t`), dalla root del progetto e con lo **stesso utente Unix del servizio**:
 ```bash
-scripts/set_password.sh      # Docker: docker compose exec <servizio> python scripts/set_password.py
+scripts/run.sh set-password
 ```
-Scrive `data/auth.json` (cartella fissa `data/` nella root del progetto). Dopo il **primo** set riavvia il servizio.
-
+Docker: `docker compose exec <servizio> python -m app set-password`.
+La password va in `data/` (o in `DATA_DIR`). Se l'app è già in esecuzione, riavviala: il processo tiene le credenziali lette all'avvio.
+{% if has_api %}
+**Token API.** `scripts/run.sh generate-token` stampa un Bearer token casuale da incollare in `API_TOKENS`
+(Docker: `docker compose exec <servizio> python -m app generate-token`). Il comando non avvia il server.
+{% endif %}
 **Aggiornare il template.** `copier update --trust --defaults` (vedi sotto). `AGENTS.md`, `CLAUDE.md`,
 `README.md` e `.env.example` non vengono toccati dall'update: sono tuoi.
 

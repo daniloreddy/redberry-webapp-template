@@ -18,6 +18,20 @@ personalizzazioni Docker legittime e necessarie (`shm_size` per Playwright, volu
 "Sostituzione integrale" è l'errore opposto a quello che la skill doveva risolvere:
 non lascia più pezzi vecchi indietro, ma distrugge lavoro legittimo. **Non farlo mai più.**
 
+## Prima di tutto: webkit < 0.22.0
+
+Un progetto sul pin webkit < 0.22.0 (app su `create_app(AppSpec(...))`, `app/core.py`, `app/ui/`, `scripts/set_password.*`)
+non si allinea con `copier update`: passare al framework dichiarato (`WebkitApp`, `app/main.py`) è una riscrittura,
+e la decide il proprietario. Segui "Upgrading to 0.22.0" nel CHANGELOG di redberry-webkit.
+
+Finché il proprietario non decide, il progetto resta sul suo template vecchio:
+
+```
+copier update --trust --defaults --vcs-ref v0.3.19
+```
+
+Mai l'ultimo tag: cancellerebbe `app/core.py`, `app/ui/` e gli script delle password.
+
 ## I due meccanismi, in ordine — non intercambiabili
 
 1. **`copier update`** — merge a 3 vie basato su `.copier-answers.yml`: confronta
@@ -119,7 +133,11 @@ Se un file non è chiaramente classificabile, chiedi all'utente — non indovina
 Questo passo non è opzionale e non si spunta "a occhio": ruff/mypy/pytest
 verificano che il codice giri, non che sia coerente con template e webkit.
 
-**3a. Grep meccanico (esegui sempre, riporta ogni hit prima di ignorarlo):**
+**3a. Grep meccanico (esegui sempre, riporta ogni hit prima di ignorarlo).** Tre gruppi: (1) per ogni progetto;
+(2) modello vecchio, solo per i progetti su webkit < 0.22.0 (sparisce con la riscrittura nel framework); (3) framework,
+solo per i progetti già su `WebkitApp`.
+
+**(1) Ogni progetto:**
 
 ```bash
 # colori: niente hex nel codice UI né in static/app.css (usa i token var(--...) del
@@ -128,21 +146,6 @@ grep -rnE "#[0-9A-Fa-f]{3,6}" app/ static/app.css --include=*.py --include=*.htm
 
 # NiceGUI è legacy: nessun import/dipendenza nei progetti dal template
 grep -rni "nicegui" app/ requirements.txt
-
-# auth/gate/chrome stanno nel webkit: il progetto non aggiunge middleware, login o
-# AuthManager propri; app/main.py parte da `app = web.app`
-grep -rn "add_middleware\|middleware(\"http\")\|AuthManager(\|login.html" app/
-grep -n "^app = web.app" app/main.py
-
-# token API: solo Depends(web.verify_api_token), mai controlli Authorization a mano
-grep -rn "Authorization\|API_TOKENS" app/ --include=*.py | grep -v "api_tokens_field\|open_api_banner"
-
-# pezzi condivisi del webkit, mai riscritti a mano: banner (wk-banner via
-# web.open_api_banner), campi config (api_tokens_field, metrics_retention_field),
-# errore body JSON (body_error_detail)
-grep -rnE 'class=\\?"(banner|pf-banner|rb-banner)' app/ static/
-grep -rn "\"METRICS_RETENTION_DAYS\"\|\"API_TOKENS\"" app/ui/layout.py
-grep -rn "invalid request body\|invalid JSON body" app/ --include=*.py
 
 # chrome del webkit mai ridefinito in static/app.css (solo regole di progetto)
 grep -nE "^\.(wk-|topbar|sidebar|nav)" static/app.css
@@ -192,6 +195,39 @@ grep -rnE "MAX_[A-Z_]*(BYTES|MB|SIZE)|UploadFile|max_body_bytes" app/ --include=
 
 # CI presente
 ls .github/workflows/ci.yml
+```
+
+**(2) Modello vecchio (webkit < 0.22.0, `app = web.app`, `core.py`, `web.*`):** ogni hit va segnalato come
+"da riscrivere nel framework", non come divergenza da correggere in place.
+
+```bash
+# auth/gate/chrome stanno nel webkit: il progetto non aggiunge middleware, login o AuthManager propri
+grep -rn "add_middleware\|middleware(\"http\")\|AuthManager(\|login.html" app/
+grep -n "^app = web.app" app/main.py
+# token API: solo Depends(web.verify_api_token), mai controlli Authorization a mano
+grep -rn "Authorization\|API_TOKENS" app/ --include=*.py | grep -v "api_tokens_field\|open_api_banner"
+# pezzi condivisi del webkit, mai riscritti a mano: banner, campi config, errore body JSON
+grep -rnE 'class=\\?"(banner|pf-banner|rb-banner)' app/ static/
+grep -rn "\"METRICS_RETENTION_DAYS\"\|\"API_TOKENS\"" app/ui/layout.py
+grep -rn "invalid request body\|invalid JSON body" app/ --include=*.py
+grep -rnE "verify_api_token|api_tokens_field|metrics_retention_field|open_api_banner|AppSpec|create_app" app/ tests/
+```
+
+**(3) Framework (webkit >= 0.22.0, `WebkitApp` in `app/main.py`):** ogni hit è una violazione, salvo dove indicato.
+
+```bash
+# solo redberry_webkit.framework importato in app/ (nessun hit atteso)
+grep -rn "redberry_webkit" app/ tests/ --include=*.py | grep -v "redberry_webkit.framework"
+# chiavi framework o di boot non dichiarate dal progetto (nessun hit atteso in app/)
+grep -rnE "\"(LOG_LEVEL|UI_RATE_LIMIT|METRICS_RETENTION_DAYS|API_TOKENS|RATE_LIMIT|MCP_[A-Z_]+|NOTIFY_[A-Z_]+|DATA_DIR|HOST|PORT|DEV|TZ)\"" app/
+# static/app.css: solo variabili --* dentro :root e :root[data-theme="dark"] (ogni selettore diverso da questi è un hit)
+grep -nE "\{" static/app.css
+# script delle password: sostituiti da `python -m app set-password` (nessun file atteso)
+ls scripts/set_password.* 2>/dev/null
+# test: la verifica delle pagine passa da ui_violations (atteso almeno un hit)
+grep -rn "ui_violations" tests/
+# componenti custom: solo con un "sì" del proprietario e un reason scritto (ogni hit va chiesto)
+grep -rnE "CustomComponent|custom\(" app/
 ```
 
 Prima di portare un progetto a webkit 0.20.0 leggere "Upgrading to 0.20.0" nel CHANGELOG di redberry-webkit: senza API_TOKENS le API rispondono 503.

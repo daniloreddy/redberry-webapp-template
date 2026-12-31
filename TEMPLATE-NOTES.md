@@ -23,22 +23,22 @@ instead of staying stuck at the initial copy.
    ```
    Copier asks for `app_name` (e.g. "Mail Manager"), `app_slug` (default
    auto-derived, used for cookies/Docker) and `github_owner`. The values
-   replace every hardcoded reference (`APP_NAME`, `cookie_name`, Docker
-   service/image name, `FastAPI(title=...)`, login page via `WebLayout.render_login`) — no
-   manual renaming needed.
+   replace every hardcoded reference (`APP_NAME`, `APP_SLUG`, Docker
+   service/image name) — no manual renaming needed.
 3. `cd path/to/new-project && git init` (the template doesn't include `.git`).
 4. Delete `app/libs/example.py` (and its test) and add the project's real
-   logic there — pure modules, no FastAPI/Jinja2 import, testable without
+   logic there — pure modules, no framework/FastAPI import, testable without
    `TestClient`.
-5. Extend `app/core.py`: add the project's runtime-editable keys to
-   `CONFIG_DEFAULTS`/`SECRET_KEYS` (no subclassing needed — see the comment in
-   the file). Add the corresponding fields to the Config page
-   (`CONFIG_FIELDS` in `app/ui/layout.py`), following the same existing
-   pattern.
-6. Replace `GET /api/v1/example` in `app/main.py` with the real endpoints,
-   keeping the `@limiter.limit(...)` + `metrics.record(...)` pattern.
-7. Update `requirements.txt` with the project's specific dependencies.
-8. Copy `.env.example` to `.env`, set the password: `scripts/set_password.sh` (Windows: `set_password.bat`).
+5. Declare the project's pages: one module per page in `app/pages/`, with a
+   `register(ctx)` function (starting point: `app/pages/home.py`). Declare the
+   runtime-editable keys in `config()` of `app/main.py` as `ConfigKey` values:
+   they appear on the Impostazioni page by themselves, no layout to edit.
+6. Replace the example route in `app/api.py` with the real endpoints, kept
+   under `ctx.api(...)`, which adds metrics, rate limit and token checks
+   (only with `has_api=true`: otherwise the file is absent).
+7. Update `requirements.txt` with the project's specific dependencies; add the
+   `notify` or `mcp` extra to the webkit pin only when the app declares them.
+8. Copy `.env.example` to `.env`, set the password: `scripts/run.sh set-password` (Windows: `scripts\run.bat set-password`).
 
 ### Updating a derived project when the scaffold changes
 
@@ -59,8 +59,7 @@ same flow as a merge.
 
 Since it was converted into a [Copier](https://copier.readthedocs.io/)
 template, files that contain placeholders (`app/main.py.jinja`,
-`app/core.py.jinja`, `app/ui/pages.py.jinja`, `app/ui/layout.py.jinja`,
-`docker-compose*.yml.jinja`) exist only with a `.jinja` suffix in the source
+`tests/test_main.py.jinja`, `Dockerfile.jinja`, `docker-compose*.yml.jinja`) exist only with a `.jinja` suffix in the source
 — Copier strips it at generation time. This means **`python -m app`,
 `pytest`, `mypy app` do NOT work when run directly in this repo** (the real
 `.py` files don't exist until you generate an instance).
@@ -98,15 +97,15 @@ projects get a plain `docker-publish.yml`.
 
 ## Shared dependencies
 
-`env_resolver`, `auth`, `config`, `logging_utils`, `timezone_utils`,
-`metrics`, `request_view` (request-table view-model: `RequestRow`,
-`request_rows_from_metrics()`, `REQUEST_TABLE_BASE_COLUMNS`,
-`request_meta()`) and `web` (Jinja2 page chrome: `WebLayout`, `NavItem`,
-`icon()`, `status_badge()`, `parse_config_form()`, favicon/logo via `WebLayout(favicon=, logo=)`, `STATIC_DIR`) all live in
+The app framework (`WebkitApp`, `AppInfo`, `ConfigKey`, `build`, `run`, the
+`ui` components, `ui_violations` for the tests), the login, the config page,
+the metrics, the rate limits, the logs and the timezone all live in
 [`redberry-webkit`](https://github.com/daniloreddy/redberry-webkit), a
-shared pip package. Pin in `requirements.txt`:
-`redberry-webkit @ git+https://github.com/daniloreddy/redberry-webkit.git@vX.Y.Z`.
-`app/ui/pages.py.jinja` imports both — see it for the reference wiring.
+shared pip package. The app imports only `redberry_webkit.framework`; the
+internals (`bootstrap`, `web`, `create_app`, `AppSpec`) are not for apps on the
+framework and are refused at startup. Pin in `requirements.txt`:
+`redberry-webkit[app] @ git+https://github.com/daniloreddy/redberry-webkit.git@vX.Y.Z`.
+`app/main.py` declares the app, `_examples/basic` in redberry-webkit is the reference.
 
 Bugfix/feature in the package → new semver tag in the `redberry-webkit`
 repo → manual pin bump here.
@@ -134,28 +133,30 @@ is synchronous and costs ~150-250ms/~128MB per call — in
 `asyncio.wait_for(..., timeout=LOGIN_VERIFY_TIMEOUT_S)` → 503 on timeout:
 without the cap, a burst of unauthenticated requests to `/auth/login` could
 push N × ~128MB of RAM in parallel (no slowapi rate limit on this route, by
-design — see `is_global_limited()`/SEC-02 above). Pattern already wired
-into the template — keep it in every customization of the login flow.
+design — see `is_global_limited()`/SEC-02 above). The login flow is webkit's:
+the project does not customize it.
 
 ## What goes in redberry-webkit vs what stays here
 
 - **redberry-webkit**: identical regardless of the project — auth, config,
-  metrics, credential redaction, tz (framework-free), plus the request-table
-  view-model (`request_view`) and the Jinja2 page chrome (`web`, framework-free;
-  the legacy NiceGUI `ui` module stays in the package until every consumer migrates).
-- **This scaffold**: application wiring — routing, pages, `main.py` wiring,
-  Docker, scripts. Every derived project customizes it. `app/ui/pages.py`
-  keeps only the page *content* (dashboard cards/table, Config form fields);
-  the chrome around it (`WebLayout`, `status_badge()`, `NavItem`, the shared
-  `app.css`) is imported, not hand-written — a scaffolded project extends
-  `NAV_ITEMS` and adds pages, it doesn't redefine header/footer.
+  metrics, credential redaction, tz, body limit, origin check, the page chrome
+  (topbar, nav, login, Config page, `app.css` tokens) and the component
+  catalogue (`ui`, `redberry_webkit/COMPONENTS.md`).
+- **This scaffold**: the app declaration — `app/main.py` (`App(WebkitApp)`),
+  pages in `app/pages/`, the API in `app/api.py` (if `has_api`), Docker,
+  scripts. Every derived project customizes it. Pages are built only from `ui`
+  components and `static/app.css` holds only `--*` variables: the header, the
+  footer and the colours are not redefined per project.
 
-## Extending `app/core.py`
+## Extending the app (`app/main.py`)
 
-`ConfigManager` (redberry-webkit) accepts `defaults`/`secret_keys` as
-constructor dicts — no subclassing needed. A derived project extends both
-dicts in `app/core.py` (`CONFIG_DEFAULTS`/`SECRET_KEYS`), then adds the
-corresponding fields to the Config page (`CONFIG_FIELDS` in `app/ui/layout.py`).
+Config keys are declared in `config()` with `ConfigKey` (`text`, `number`,
+`bool`, `textarea`, `select`, `secret`); the framework keys (`LOG_LEVEL`,
+`UI_RATE_LIMIT`, `METRICS_RETENTION_DAYS`, `API_TOKENS`, `RATE_LIMIT`, `MCP_*`,
+`NOTIFY_*`) and the boot keys (`HOST`, `PORT`, `DEV`, `TZ`, `DATA_DIR`, ...) are
+reserved: declaring one is refused at startup. Notifications (`notifications()`,
+`notify` extra) and MCP (`mcp()`, `mcp` extra) are opt-in and not declared by
+the template: AGENTS.md says how to add them.
 
 ## Execution constraints
 
@@ -168,15 +169,16 @@ corresponding fields to the Config page (`CONFIG_FIELDS` in `app/ui/layout.py`).
 
 ## Tests
 
-`tests/test_main.py` covers health, the auth gate, the login flow, docs
-disabled outside `DEV`, rate limiting, the login concurrency cap
-(`test_login_semaphore_caps_concurrent_verify`, verifies that
-`_login_semaphore` actually limits in-flight scrypt verifications) and
-rejection of a non-ASCII Bearer token on the example API endpoint
-(`test_example_endpoint_rejects_non_ascii_bearer_token_with_401`, covers the
-`TypeError` from `hmac.compare_digest` on non-ASCII input, handled by
-`redberry_webkit.auth.verify_api_token`). `tests/test_libs_example.py` is a
-placeholder to replace along with `app/libs/example.py`.
+`tests/test_main.py` covers only what this project wires: every declared page
+passes the framework's page check (`ui_violations`), `/ui/` without login
+redirects to `/login`, the notice appears after a save, the live fragment
+answers and needs login, and (with `has_api`) the API answers 503 without
+tokens, 401 without the header, 200 with the token, and is rate limited. It
+uses `running.asgi`, `running.session_cookie()` and `running.page_hrefs()`, and
+keeps data in `tmp_path`. The generic behaviour (login, gate, config, rate
+limit, bearer tokens, chrome) is tested in redberry-webkit
+(`tests/test_example_app.py`). `tests/test_libs_example.py` is a placeholder to
+replace along with `app/libs/example.py`.
 
 ## Scaffold maintenance tools (not for derived projects)
 
@@ -186,9 +188,9 @@ Copier-"owned" file):
 
 - **`tools/check_drift.py`** — `copier update` only reports the drift of
   the pinned commit in `.copier-answers.yml`; it doesn't verify that files
-  meant to stay "copied verbatim" (`app/__main__.py`, `scripts/set_password.py`,
-  and in general anything documented as a reference implementation in
-  web-auth.md/uvicorn.md) are still identical to the template's current render. A
+  meant to stay "copied verbatim" (`app/__main__.py`, the one entry in its
+  `_VERBATIM_PATHS`, and in general anything documented as a reference
+  implementation in web-py.md/uvicorn.md) are still identical to the template's current render. A
   derived scaffold can rewrite one of these files by hand and `copier
   update` will happily 3-way-merge around the change without ever flagging
   the divergence. The script re-renders the template with each sibling

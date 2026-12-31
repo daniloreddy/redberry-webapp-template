@@ -2,8 +2,8 @@
 
 Generato da [`redberry-webapp-template`](https://github.com/{{ github_owner }}/redberry-webapp-template).
 Le convenzioni Python/FastAPI/Jinja2+HTMX generali vivono nelle regole globali
-dell'utente (`~/.claude/rules/python.md`; `~/.claude/guidelines/uvicorn.md`,
-`web-auth.md`, `docker.md`) — questo file **non le ripete**, documenta
+dell'utente (`~/.claude/rules/python.md`; `~/.claude/guidelines/web-py.md` §0,
+`uvicorn.md`, `web-auth.md`, `docker.md`) — questo file **non le ripete**, documenta
 solo cosa è specifico di questo progetto.
 
 ## Cos'è
@@ -14,24 +14,24 @@ TODO: una frase su cosa fa l'app.
 
 ```
 app/
-├── __main__.py          Avvio locale (`python -m app`, da scripts/run.*): solo
-│                         `run("app.main:app", web)`. Mai codice applicativo qui.
-├── main.py              L'app FastAPI (`app = web.app` a livello modulo) + router/route
-│                         del progetto. Niente blocco `if __name__ == "__main__":`.
-├── core.py               `web = create_app(AppSpec(...))` (redberry_webkit.bootstrap): nome, slug,
-│                         menu, campi config. Estendi CONFIG_DEFAULTS/SECRET_KEYS qui. Espone
-│                         web.app/config/auth/metrics/layout/limiter/verify_api_token.
-├── libs/                   Business logic libera da import FastAPI/Jinja2 — testabile
-│                         senza TestClient (vedi tests/test_libs_example.py).
-└── ui/
-    ├── layout.py            Dati: APP_NAME, NAV_ITEMS, EXTRA_HEAD, CONFIG_FIELDS.
-    └── pages.py              Dashboard (fragment HTMX in polling). Login, gate e /ui/config
-                              sono in redberry_webkit.bootstrap, non qui.
-static/                      app.css del progetto (HTMX ed ECharts li serve webkit a /ui/_assets); opzionali
-                              favicon.(png|ico|svg) / logo.(svg|png) → serviti a /ui/_assets/favicon|logo.
-                              (solo regole delle sue pagine; la chrome è di webkit).
-scripts/                    set_password.sh/.bat (+ .py), {% if has_api %}generate_token.sh/.bat, {% endif %}checks.sh/.bat, run.sh/.bat — vedi Sviluppo.
-docker-compose*.yml         Due file (prod/dev) — vedi docker.md.
+├── __main__.py          Launcher locale (`python -m app`, da scripts/run.*): solo
+│                         `run(running, "app.main:asgi")`. Mai codice applicativo qui.
+├── main.py              `App(WebkitApp)`: `info()` (nome, slug, root), `config()` (chiavi di
+│                         runtime), {% if has_api %}`api()` (prefisso `/api/v1`), {% endif %}`register(ctx)` (pagine
+│                         {% if has_api %}e route API{% endif %}). `running = build(App())`, `asgi = running.asgi`.
+│                         Niente blocco `if __name__ == "__main__":`.
+{%- if has_api %}
+├── api.py               Route JSON (`build_router()`), montate da `ctx.api(...)` sotto il prefisso
+│                         dichiarato in `ApiInfo`: metriche, rate limit e token sono automatici.
+{%- endif %}
+├── pages/               Una pagina per modulo, con `register(ctx)` che chiama `ctx.page(...)`.
+│                         `home.py`: avviso, card, tabella delle richieste, area live (`req.live`).
+└── libs/                Business logic libera da import framework/FastAPI — testabile
+                          senza TestClient (vedi tests/test_libs_example.py).
+static/                  app.css del progetto: SOLO variabili `--*` in `:root` e `:root[data-theme="dark"]`
+                          (il framework rifiuta altro). Il resto dei componenti è di redberry-webkit.
+scripts/                 run.sh/.bat (avvio; passa gli argomenti a `python -m app`), checks.sh/.bat — vedi Sviluppo.
+docker-compose*.yml      Due file (prod/dev) — vedi docker.md.
 ```
 
 TODO: mappa di eventuali package aggiuntivi non appena il progetto ne ha.
@@ -39,56 +39,75 @@ TODO: mappa di eventuali package aggiuntivi non appena il progetto ne ha.
 ## Decisioni chiave
 
 - **App e launcher separati**: `app/main.py` è l'app (importata da uvicorn come
-  `"app.main:app"`, sia in locale sia nel `CMD` Docker), `app/__main__.py` il launcher
+  `"app.main:asgi"`, sia in locale sia nel `CMD` Docker), `app/__main__.py` il launcher
   locale (`python -m app`). Se il launcher fosse `main.py` stesso, `python -m app.main`
   lo eseguirebbe due volte (come `__main__` e poi come `app.main` importato da uvicorn):
-  router e `web.add_background(...)` registrati due volte (uvicorn.md §2).
-- **Init all'avvio con `web.add_startup(...)`** (webkit ≥v0.13.0): schema DB, migrazioni,
-  directory richieste girano nel lifespan prima dei task di background; un'eccezione blocca
-  l'avvio (fail-fast) invece di emergere alla prima richiesta. Mai init a import-time.
-- **Chiusura ordinata con `web.add_shutdown(...)`** (webkit ≥v0.14.0): poller, client/sessioni,
-  pool chiusi a fine lifespan, dopo il cancel dei task di background, in ordine inverso; mai in un
-  `finally` di un task `add_background` (il cancel non viene atteso).
+  pagine, task e hook registrati due volte.
+- **Init all'avvio con `ctx.on_startup(...)`**: schema DB, migrazioni, directory richieste
+  girano prima dei task di background; un'eccezione blocca l'avvio (fail-fast) invece di
+  emergere alla prima richiesta. Mai init a import-time. `register(ctx)` gira una sola volta,
+  a build time: è lì che si dichiarano hook e task.
+- **Chiusura ordinata con `ctx.on_shutdown(...)`**: poller, client/sessioni, pool chiusi
+  dopo il cancel dei task di background, in ordine inverso; mai in un `finally` di un task
+  `ctx.background(...)` (il cancel non viene atteso).
 - **UI sotto `/ui`**, mai su root — è il confine che rende univoco cosa è protetto da
-  cookie (`/ui/*`) e cosa da Bearer obbligatorio (il resto: 503 finché API_TOKENS è vuoto) —
-  vedi `_auth_gate` in `redberry_webkit/bootstrap.py`. `/ui/_assets` (app.css, HTMX ed
-  ECharts di webkit) e `/ui/_static` (css del progetto) sono esenti dal gate: devono
-  caricare anche su `/login`.
+  cookie (`/ui/*`){% if has_api %} e cosa da Bearer obbligatorio (l'API, `/api/v1/*`: 503 finché
+  `API_TOKENS` è vuoto){% endif %}. Il gate è del framework. `/ui/_assets` (app.css, HTMX ed ECharts
+  di webkit) e `/ui/_static` (css del progetto) sono esenti dal gate: devono caricare
+  anche su `/login`.
 - **Controllo dell'origine**: webkit rifiuta con 403 i POST a `/ui` e `/auth/` senza
-  `Sec-Fetch-Site: same-origin` o `Origin` corrispondente; nei test usare
-  `TestClient(app, headers={"Sec-Fetch-Site": "same-origin"})`.
-- **Limite al body**: oltre `max_body_bytes` di `AppSpec` (default 4 MiB, un numero o una funzione per un valore
-  tenuto in config) webkit risponde 413. Chi riceve upload o allegati lo alza in `app/core.py`.
-- **Ordine sulle API**: limite di richieste, poi token, poi route. Lo fa `web.verify_api_token`: anche chi sbaglia
-  token consuma il limite.
+  `Sec-Fetch-Site: same-origin` o `Origin` corrispondente; nei test le POST inviano
+  quell'header.
+- **Limite al body**: webkit risponde 413 oltre 4 MiB.{% if has_api %} Per l'API il limite si alza con
+  `ApiInfo(max_body_bytes=...)` in `app/main.py`.{% endif %}
+{%- if has_api %}
+- **Ordine sulle API**: limite di richieste, poi token, poi route. Lo fa `ctx.api(...)`:
+  anche chi sbaglia token consuma il limite.
+{%- endif %}
 - **Logout POST-only** (form nella topbar di webkit), mai GET.
-- **Login capato da semaforo**: `_login_semaphore` in `redberry_webkit/bootstrap.py` limita a
-  `LOGIN_MAX_CONCURRENT=4` le verifiche scrypt concorrenti (~128MB/~150-250ms
-  l'una) — un burst di tentativi non autenticati non può moltiplicare la memoria
-  (uvicorn.md §5, applicato al path di login).
-- **Rate-limit globale: logga, non blocca.** Un lockout globale rigido permetterebbe
-  a un attaccante (IP reali o spoofati) di bloccare ogni login legittimo — il
-  blocco per-IP (`auth.is_ip_blocked`) è la difesa reale, il globale è solo
-  osservabilità (vedi `redberry_webkit/bootstrap.py`).
-- **Task di background fatali se muoiono inattesi**: `purge_loop` (rate-limit) e
-  il config-reload loop chiamano `os._exit(1)` se falliscono con un'eccezione non
-  gestita (`_crash_on_task_error` in `redberry_webkit/bootstrap.py`) — un errore *atteso* (es.
-  `.env` illeggibile per un attimo) viene invece catturato punto per punto e il
-  loop prosegue.
+- **Login capato da semaforo**: webkit limita a `LOGIN_MAX_CONCURRENT=4` le verifiche scrypt
+  concorrenti (~128MB/~150-250ms l'una) — un burst di tentativi non autenticati non può
+  moltiplicare la memoria (uvicorn.md §5, applicato al path di login).
+- **Rate-limit globale sul login: logga, non blocca.** Un lockout globale rigido permetterebbe
+  a un attaccante (IP reali o spoofati) di bloccare ogni login legittimo — il blocco per-IP
+  è la difesa reale, il globale è solo osservabilità (`redberry_webkit/bootstrap.py`).
+- **Task di background fatali se muoiono inattesi**: i task di `ctx.background(...)` e quelli
+  interni (purge, config-reload) chiamano `os._exit(1)` se falliscono con un'eccezione non
+  gestita (`_crash_on_task_error` in `redberry_webkit/bootstrap.py`) — il supervisor li riavvia.
+  Un errore *atteso* (es. `.env` illeggibile per un attimo) va catturato dentro il loop, che
+  prosegue.
 - **Docker opt-in ma presente**: due compose (`docker-compose.yml` prod da GHCR,
   `docker-compose-dev.yml` build locale) — vedi docker.md per il pattern completo
   (`.env` bind-montato, mai `env_file:`, eccezioni `PORT`/`TZ`/`ports:`).
 - TODO: altre deviazioni dalle convenzioni globali (se ce ne sono), motivate — non
   ripetere qui scelte già coperte da `~/.claude/rules/*.md`.
 
+## Come si estende
+
+Le pagine si compongono solo con i componenti di `ui` (`redberry_webkit.framework`); il catalogo
+è `redberry_webkit/COMPONENTS.md` nel pacchetto. Il progetto non scrive HTML né CSS di componente.
+
+- **Pagina**: `ctx.page("/percorso", "Titolo", "icona", handler)` in un nuovo modulo `app/pages/`, registrato in `register(ctx)`.
+- **Sotto-route di una pagina**: `page.get("/sotto", handler)` (o `page.post(...)` per i form, con azione POST).
+- **Area che si aggiorna da sola**: `req.live(secondi, "/sotto", *componenti)` e la sua route `.get("/sotto")` che risponde `req.fragment(...)`; il valore di `REFRESH_INTERVAL` va letto a ogni richiesta.
+{%- if has_api %}
+- **API JSON**: route in `app/api.py` + `ctx.api(router)`; prefisso e limiti in `ApiInfo`.
+{%- else %}
+- **API JSON (opt-in, non dichiarata dal template)**: `api()` che ritorna `ApiInfo("/api/v1")`, route in `app/api.py` + `ctx.api(router)`: token e rate limit sono automatici.
+{%- endif %}
+- **Chiave di config**: una riga in `config()` (`ConfigKey.text/number/bool/textarea/select/secret`), letta con `req.config.get(...)`, mai in cache.
+- **Notifiche (opt-in, non dichiarate dal template)**: `notifications()` che ritorna `NotifyInfo`, e l'extra `notify` nel pin: `redberry-webkit[app,notify]`.
+- **MCP (opt-in, non dichiarato dal template)**: `mcp()` che ritorna `McpInfo(build_server)`, e l'extra `mcp` nel pin: `redberry-webkit[app,mcp]`.
+- **CSS**: solo variabili `--*` in `static/app.css`. Un colore nuovo è un token, non un valore fisso nelle pagine.
+- **Componente mancante dal catalogo**: fermarsi e chiedere al proprietario. Nessun componente custom (`custom()`) senza il suo sì, e va motivato per iscritto.
+
 ## Sviluppo
 
 ```
-scripts/checks.sh   # ruff + mypy + pytest (Windows: checks.bat)
-scripts/run.sh       # avvio locale (Windows: run.bat)
-scripts/set_password.sh   # prima esecuzione (Windows: set_password.bat), imposta la password dashboard
+scripts/checks.sh         # ruff + mypy + pytest (Windows: checks.bat)
+scripts/run.sh            # avvio locale (Windows: run.bat); `run.sh set-password` imposta la password dashboard
 {% if has_api -%}
-scripts/generate_token.sh # stampa un Bearer token casuale per API_TOKENS (Windows: generate_token.bat)
+scripts/run.sh generate-token   # stampa un Bearer token casuale per API_TOKENS (Windows: run.bat generate-token)
 {% endif -%}
 ```
 
