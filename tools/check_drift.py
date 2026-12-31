@@ -29,7 +29,6 @@ _DEFAULT_PROJECTS_ROOT = _TEMPLATE_ROOT.parent
 
 _VERBATIM_PATHS = [
     "app/__main__.py",
-    "scripts/set_password.py",
 ]
 
 

@@ -1,7 +1,14 @@
+/* Project CSS. Variables only: the framework refuses to start if this file holds
+   anything but custom properties (--*) inside :root and :root[data-theme="dark"]. Classes, other
+   selectors and at-rules are not allowed: the look comes from the component catalogue of
+   redberry-webkit (see its COMPONENTS.md), so every app looks the same and only colours
+   change. Uncomment and edit to override the shared tokens:
+
 :root {
-    --primary: #0f766e;
+  --primary: #2563eb;
 }
 
 :root[data-theme="dark"] {
-    --primary: #2dd4bf;
+  --primary: #60a5fa;
 }
+*/

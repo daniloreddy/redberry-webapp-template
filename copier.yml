@@ -19,7 +19,7 @@ default_port:
 
 has_api:
   type: bool
-  help: "Il progetto espone API fuori da /ui protette da Bearer token (API_TOKENS)? No = niente scripts/generate_token né API_TOKENS in .env.example"
+  help: "Il progetto espone API fuori da /ui protette da Bearer token (API_TOKENS)? No = niente comando generate-token né API_TOKENS in .env.example"
   default: true
 
 _skip_if_exists:
@@ -44,7 +44,6 @@ _exclude:
   - "tools"
   - "REPORT.md"
   - "TEMPLATE-NOTES.md"
-  - "{% if not has_api %}scripts/generate_token.*{% endif %}"
   - "{% if not has_api %}app/api.py{% endif %}"
 
 _envops:

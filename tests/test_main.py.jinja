@@ -118,9 +118,9 @@ def test_api_needs_a_valid_token(running: RunningApp, client: TestClient) -> Non
     _login(client, running)
     _save_config(client, {"API_TOKENS": TOKEN})
     assert client.get("/api/v1/example").status_code == 401
-    response = client.get("/api/v1/example", params={"name": "Danilo"}, headers=AUTH)
+    response = client.get("/api/v1/example", params={"name": "Ada"}, headers=AUTH)
     assert response.status_code == 200
-    assert response.json() == {"message": "Hello, Danilo!"}
+    assert response.json() == {"message": "Hello, Ada!"}
 
 
 def test_api_is_rate_limited(running: RunningApp, client: TestClient) -> None:

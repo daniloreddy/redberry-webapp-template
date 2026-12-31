@@ -17,7 +17,6 @@ TEMPLATE_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE_OWNED_FILES = {
     "app/__main__.py",
     "app/main.py",
-    "app/core.py",
     "Dockerfile",
     "docker-compose.yml",
     "docker-compose-dev.yml",
@@ -26,7 +25,6 @@ TEMPLATE_OWNED_FILES = {
     "scripts/run.sh",
     "scripts/checks.bat",
     "scripts/checks.sh",
-    "scripts/set_password.py",
 }
 
 # Directories that are never candidates for template alignment: build/venv artifacts,

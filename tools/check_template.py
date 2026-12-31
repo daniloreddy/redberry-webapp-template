@@ -70,7 +70,18 @@ def scaffold(dest: Path, *answers: str) -> bool:
     return True
 
 
+REMOVED_SCRIPTS = (
+    "scripts/set_password.py",
+    "scripts/set_password.sh",
+    "scripts/set_password.bat",
+    "scripts/generate_token.sh",
+    "scripts/generate_token.bat",
+)
+
+
 def check_invariants(dest: Path) -> None:
+    for removed in REMOVED_SCRIPTS:
+        (fail if (dest / removed).exists() else ok)(f"{removed} absent (replaced by python -m app)")
     ga = (dest / ".gitattributes").read_text(encoding="utf-8") if (dest / ".gitattributes").exists() else ""
     for rule in ("* text=auto eol=lf", "*.bat text eol=crlf", "*.sh text eol=lf"):
         (ok if rule in ga else fail)(f".gitattributes has '{rule}'")
@@ -91,12 +102,10 @@ def check_invariants(dest: Path) -> None:
 
 
 def check_no_api(dest: Path) -> None:
-    """has_api=false: no token script, no API_TOKENS in .env.example, no mention in the docs."""
-    leftovers = [p.name for p in (dest / "scripts").glob("generate_token.*")]
-    (fail if leftovers else ok)(f"has_api=false: no generate_token script {leftovers or ''}".rstrip())
+    """has_api=false: no API_TOKENS in .env.example, no generate-token mention in the docs."""
     for name in (".env.example", "README.md", "AGENTS.md"):
         text = (dest / name).read_text(encoding="utf-8")
-        hit = "API_TOKENS=" in text or "generate_token" in text
+        hit = "API_TOKENS=" in text or "generate_token" in text or "generate-token" in text
         (fail if hit else ok)(f"has_api=false: {name} has no API_TOKENS/generate_token")
     main = (dest / "app" / "main.py").read_text(encoding="utf-8")
     (fail if "ApiInfo" in main else ok)("has_api=false: app/main.py declares no ApiInfo")

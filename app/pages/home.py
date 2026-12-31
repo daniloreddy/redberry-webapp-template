@@ -43,11 +43,11 @@ async def _live_area(req: PageRequest) -> Component:
             Cell.text(datetime.fromtimestamp(record.timestamp, req.timezone).strftime("%d/%m/%Y %H:%M:%S")),
             Cell.text(str((record.extra or {}).get("path", ""))),
             Cell.text(str((record.extra or {}).get("client_ip", ""))),
-            Cell.text(str((record.extra or {}).get("user_agent", ""))),
-            Cell.number(f"{record.duration_s * 1000:.0f}"),
+            Cell.muted(str((record.extra or {}).get("user_agent", ""))),
+            Cell.number(f"{record.duration_s * 1000:.1f}"),
             Cell.status(StatusKind.OK, "OK")
             if record.status == "ok"
-            else Cell.status(StatusKind.ERR, "Errore", record.error_message or None),
+            else Cell.status(StatusKind.ERR, "Errore", record.error_message or "Richiesta fallita"),
         ]
         for record in history
     ]
