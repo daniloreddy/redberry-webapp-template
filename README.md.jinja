@@ -28,17 +28,17 @@ Ogni comando può essere lanciato dalla root del progetto. Se qualcosa non parte
 
 Vedi `.env.example` per l'elenco completo. Le variabili di avvio (`HOST`, `PORT`, `DEV`, `TZ`,
 `DATA_DIR`, `TRUSTED_PROXIES`, `AUTH_SECURE_COOKIE`) si leggono solo dall'ambiente. Le altre si
-modificano anche da **Impostazioni** (`/ui/config`) e hanno effetto senza riavvio.
+modificano anche da **Impostazioni** (`/ui/config`) e hanno effetto senza riavvio. Un valore vuoto vale come il default.
 
 | Variabile | Default | Note |
 |---|---|---|
 | `HOST` | `127.0.0.1` | Bind locale. |
-| `PORT` | `{{ default_port }}` | |
+| `PORT` | `{{ default_port }}` | Da 1 a 65535: un valore non valido ferma l'avvio (codice 2). |
 | `DEV` | `false` | `true` abilita `--reload` di uvicorn e riattiva `/docs`/`/redoc`. |
 | `TZ` | `UTC` | Fuso IANA per i timestamp mostrati in dashboard. |
 | `DATA_DIR` | *(vuoto)* | Cartella di password, log e metriche. Vuoto = `data/` nella root del progetto (Docker: `/app/data`). |
-| `TRUSTED_PROXIES` | `127.0.0.1` | IP dei reverse proxy fidati, usati per risolvere l'IP client reale. |
-| `AUTH_SECURE_COOKIE` | `0` | `1` forza il flag `Secure` sul cookie anche senza `X-Forwarded-Proto: https`. |
+| `TRUSTED_PROXIES` | `127.0.0.1` | IP dei reverse proxy fidati: solo da loro valgono `X-Forwarded-For` (IP client) e `X-Forwarded-Proto` (HTTPS). |
+| `AUTH_SECURE_COOKIE` | `0` | `1` forza il flag `Secure` sul cookie. Con `0` è `Secure` solo se la richiesta è HTTPS, diretta o dichiarata da un proxy in `TRUSTED_PROXIES`. |
 | `HOME_NOTICE` | *(vuoto)* | Avviso in cima alla pagina Home. Vuoto = nascosto. |
 | `REFRESH_INTERVAL` | `5` | Secondi tra un aggiornamento e l'altro della Home (da 2 a 3600). |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARN` o `ERROR`. |

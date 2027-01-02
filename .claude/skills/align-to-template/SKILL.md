@@ -228,11 +228,15 @@ ls scripts/set_password.* 2>/dev/null
 grep -rn "ui_violations" tests/
 # componenti custom: solo con un "sì" del proprietario e un reason scritto (ogni hit va chiesto)
 grep -rnE "CustomComponent|custom\(" app/
+# webkit >= 0.26.0: la firma di is_secure_context è cambiata ed è interna al framework (nessun hit atteso)
+grep -rn "is_secure_context" app/ tests/
 ```
 
 Prima di portare un progetto a webkit 0.20.0 leggere "Upgrading to 0.20.0" nel CHANGELOG di redberry-webkit: senza API_TOKENS le API rispondono 503.
 
 Prima di portare un progetto a webkit 0.21.0 leggere "Upgrading to 0.21.0" nello stesso CHANGELOG: chi riceve upload o allegati oltre 4 MiB deve impostare max_body_bytes, altrimenti risponde 413.
+
+Prima di portare un progetto a webkit 0.26.0 leggere "v0.26.0" nello stesso CHANGELOG: dietro un proxy che non è in TRUSTED_PROXIES il cookie di sessione non è più Secure, una chiave vuota in .env vale il default e un PORT non valido ferma l'avvio.
 
 Ogni hit va giudicato, non scartato automaticamente: es. hex in un file di
 plotting sono legittimi, hex in `pages.py`/`app.css` no. Segnala esplicitamente
