@@ -29,6 +29,7 @@ Ogni comando può essere lanciato dalla root del progetto. Se qualcosa non parte
 Vedi `.env.example` per l'elenco completo. Le variabili di avvio (`HOST`, `PORT`, `DEV`, `TZ`,
 `DATA_DIR`, `TRUSTED_PROXIES`, `AUTH_SECURE_COOKIE`) si leggono solo dall'ambiente. Le altre si
 modificano anche da **Impostazioni** (`/ui/config`) e hanno effetto senza riavvio. Un valore vuoto vale come il default.
+Un `.env` non valido (riga che non si legge, o non UTF-8) ferma l'avvio (codice 1) e resta com'è: l'errore indica la riga.
 
 | Variabile | Default | Note |
 |---|---|---|

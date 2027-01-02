@@ -63,6 +63,8 @@ TODO: mappa di eventuali package aggiuntivi non appena il progetto ne ha.
 {%- if has_api %}
 - **Ordine sulle API**: limite di richieste, poi token, poi route. Lo fa `ctx.api(...)`:
   anche chi sbaglia token consuma il limite.
+- **Errori delle API**: `{"detail": "..."}`, 422 per richieste malformate; solo un'API compatibile OpenAI
+  dichiara `error_format=ApiErrorFormat.OPENAI` in `ApiInfo`.
 {%- endif %}
 - **Logout POST-only** (form nella topbar di webkit), mai GET.
 - **Login capato da semaforo**: webkit limita a `LOGIN_MAX_CONCURRENT=4` le verifiche scrypt

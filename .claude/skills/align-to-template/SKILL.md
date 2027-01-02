@@ -230,6 +230,8 @@ grep -rn "ui_violations" tests/
 grep -rnE "CustomComponent|custom\(" app/
 # webkit >= 0.26.0: la firma di is_secure_context è cambiata ed è interna al framework (nessun hit atteso)
 grep -rn "is_secure_context" app/ tests/
+# webkit >= 0.27.0: classi uscite dal catalogo, ui_violations risponde "unknown class" (nessun hit atteso)
+grep -rnE "class=[^>]*\b(primary|wk-show)\b" app/ --include=*.py --include=*.html
 ```
 
 Prima di portare un progetto a webkit 0.20.0 leggere "Upgrading to 0.20.0" nel CHANGELOG di redberry-webkit: senza API_TOKENS le API rispondono 503.
@@ -237,6 +239,8 @@ Prima di portare un progetto a webkit 0.20.0 leggere "Upgrading to 0.20.0" nel C
 Prima di portare un progetto a webkit 0.21.0 leggere "Upgrading to 0.21.0" nello stesso CHANGELOG: chi riceve upload o allegati oltre 4 MiB deve impostare max_body_bytes, altrimenti risponde 413.
 
 Prima di portare un progetto a webkit 0.26.0 leggere "v0.26.0" nello stesso CHANGELOG: dietro un proxy che non è in TRUSTED_PROXIES il cookie di sessione non è più Secure, una chiave vuota in .env vale il default e un PORT non valido ferma l'avvio.
+
+Prima di portare un progetto a webkit 0.27.0 leggere "v0.27.0" nello stesso CHANGELOG: un `.env` non valido ferma l'avvio, un errore in una pagina risponde con la pagina 500 senza dettagli (sono nel log), un valore con `${...}` non si può salvare da `/ui/config`. Non aprire il `.env` del progetto: lo controlla il proprietario.
 
 Ogni hit va giudicato, non scartato automaticamente: es. hex in un file di
 plotting sono legittimi, hex in `pages.py`/`app.css` no. Segnala esplicitamente
